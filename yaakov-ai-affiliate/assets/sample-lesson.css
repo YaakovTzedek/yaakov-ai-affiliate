@@ -1,0 +1,21 @@
+/* Yaakov AI Affiliate: sample lesson card (prefix yaa-sl). RTL, mobile first. */
+.yaa-sl{box-sizing:border-box;margin:28px 0;border:1.5px solid rgba(63,242,255,.55);border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#0b1642,#06092a);color:#fff;direction:rtl;text-align:right;font-family:inherit;line-height:1.5;max-width:100%}
+.yaa-sl *{box-sizing:border-box}
+.yaa-sl-head{display:flex;flex-direction:column;gap:4px;padding:16px 18px 12px}
+.yaa-sl-eyebrow{font-size:12px;font-weight:800;letter-spacing:.06em;color:#3ff2ff}
+.yaa-sl .yaa-sl-title{margin:0;font-size:19px;line-height:1.3;font-weight:800;color:#fff}
+.yaa-sl-from{font-size:14px;color:rgba(255,255,255,.75)}
+.yaa-sl-media{position:relative;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden}
+.yaa-sl-media img,.yaa-sl-media video{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none;object-fit:cover;margin:0;border:0;border-radius:0;display:block}
+.yaa-sl-media video{object-fit:contain;background:#000}
+.yaa-sl .yaa-sl-play{position:absolute;inset:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(0deg,rgba(0,0,0,.45),rgba(0,0,0,.05));border:0;border-radius:0;margin:0;padding:0;cursor:pointer;box-shadow:none}
+.yaa-sl-play span{display:flex;align-items:center;justify-content:center;width:66px;height:66px;border-radius:50%;background:rgba(6,9,42,.8);border:2px solid #3ff2ff;color:#fff;font-size:24px;box-shadow:0 0 24px rgba(63,242,255,.55)}
+.yaa-sl-play:hover span,.yaa-sl-play:focus-visible span{background:#3ff2ff;color:#06092a}
+.yaa-sl-dur{position:absolute;bottom:10px;left:10px;font-size:12px;font-weight:700;background:rgba(0,0,0,.7);color:#fff;padding:2px 8px;border-radius:999px;direction:ltr}
+.yaa-sl-foot{display:flex;flex-direction:column;gap:12px;padding:14px 18px 18px}
+.yaa-sl .yaa-sl-sum{margin:0;font-size:15px;line-height:1.55;color:rgba(255,255,255,.86)}
+.yaa-sl a.yaa-sl-cta,.yaa-sl a.yaa-sl-cta:visited{display:block;text-align:center;background:#3ff2ff;color:#06092a;font-weight:800;font-size:18px;padding:12px 22px;border-radius:999px;text-decoration:none;box-shadow:0 0 22px rgba(63,242,255,.45);border:0}
+.yaa-sl a.yaa-sl-cta:hover{background:#8ff8ff;color:#06092a}
+.yaa-sl-note{font-size:13px;color:rgba(255,255,255,.6)}
+.yaa-sl-disc{white-space:nowrap}
+@media(min-width:640px){.yaa-sl a.yaa-sl-cta{align-self:flex-start}.yaa-sl .yaa-sl-title{font-size:21px}}

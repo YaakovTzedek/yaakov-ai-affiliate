@@ -15,4 +15,7 @@ return array(
 	'auto_sync'    => 1,         // daily sync of new courses from tzedek.me.
 	'menu_link'    => 1,         // add "קורסי AI" to the main menu.
 	'auto_update'  => 1,         // install plugin updates automatically.
+	'sl_mode'      => 'auto',    // sample lesson card: auto (follows tzedek.me's rollout switch) | on | off.
+	'sl_position'  => 3,         // after paragraph N.
+	'sl_course'    => '',        // '' = closest course to the post, else a fixed course slug.
 );

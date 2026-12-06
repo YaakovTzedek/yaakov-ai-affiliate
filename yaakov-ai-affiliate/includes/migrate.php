@@ -4,7 +4,7 @@
  *
  * Earlier versions wrote rel="sponsored nofollow" into the pages the plugin created. This strips the
  * sponsored / nofollow tokens from links to tzedek.me inside those pages only (pages with the
- * _tzp_created meta). Runs once (option yaa_db_version), idempotent, safe to run again.
+ * _tzp_created meta) that nobody edited (content hash unchanged). Runs once (option yaa_db_version), idempotent.
  * It never touches SEO-plugin settings (Yoast, Rank Math) and never adds noindex/nofollow anywhere.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -63,11 +63,12 @@ function yaa_migrate_follow_links() {
 		}
 		$h        = get_post_meta( $id, '_yaa_hash', true );
 		$untouched = $h && yaa_hash( $post->post_title, $post->post_content ) === $h;
-		wp_update_post( wp_slash( array( 'ID' => $id, 'post_content' => $new ) ) );
-		if ( $untouched ) { // still "not edited by a human": keep sync able to refresh it.
-			$fresh = get_post( $id );
-			update_post_meta( $id, '_yaa_hash', yaa_hash( $fresh->post_title, $fresh->post_content ) );
+		if ( ! $untouched ) {
+			continue; // 1.5.0: a page the site owner edited (or one we cannot tell) is never rewritten automatically.
 		}
+		wp_update_post( wp_slash( array( 'ID' => $id, 'post_content' => $new ) ) );
+		$fresh = get_post( $id ); // still "not edited by a human": keep sync able to refresh it.
+		update_post_meta( $id, '_yaa_hash', yaa_hash( $fresh->post_title, $fresh->post_content ) );
 		$changed++;
 	}
 	return $changed;
