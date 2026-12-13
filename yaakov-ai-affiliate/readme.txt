@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,10 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.5.1 =
+* Fix: the sample lesson card now also appears on sites built with a page builder (Elementor single-post templates, block themes, Divi), where the post body is rendered outside the main loop. It is added once per page, never in excerpts or in the page head, and not in builder editor screens.
+* If the server still cannot place the card, a small script puts it after the article's third paragraph (the position you chose). The link stays a plain follow link with your affiliate code.
 
 = 1.5.0 =
 * New: sample lesson card in the middle of blog posts (after paragraph 3 by default): a free lesson of the closest course and a "המשך ללמוד" follow link to the course page with your affiliate code. Settings: mode (auto / on / off), position, fixed course or automatic. Measured on tzedek.me (impressions, plays, clicks, purchases, commission) and shown in your partner panel.

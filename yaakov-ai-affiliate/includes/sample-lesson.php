@@ -12,6 +12,10 @@
  *    the card was on screen, when the video was played and when the button was clicked.
  *  - Modes: auto (default: shown once tzedek.me turns the card on for plugin sites), on, off.
  *  - Never changes post content in the database: it is added only when the page is displayed.
+ *  - 1.5.1: works with page builders (Elementor single-post templates, block themes, Divi...). Those
+ *    render the post body outside the main loop, so the card no longer requires in_the_loop(); it needs
+ *    the queried single post, and is added once per request. If the server still cannot add it, a tiny
+ *    script puts the card after the article's Nth paragraph (see assets/sample-lesson.js).
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -215,18 +219,64 @@ function yaa_sl_insert( $content, $card, $after ) {
 	return $out;
 }
 
-/** the_content filter: add the card to the main post only, once. */
-function yaa_sl_filter_content( $content ) {
+/**
+ * Once-per-request flag: has the card been put into the page by the server yet?
+ * yaa_sl_state() reads it, yaa_sl_state( true|false ) sets it (tests reset it).
+ */
+function yaa_sl_state( $set = null ) {
 	static $shown = false;
-	if ( $shown || ! in_the_loop() || ! is_main_query() || doing_filter( 'get_the_excerpt' ) ) {
+	if ( null !== $set ) {
+		$shown = (bool) $set;
+	}
+	return $shown;
+}
+
+/** Builder editor / preview screens: never show the card there. */
+function yaa_sl_is_builder_screen() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended
+	foreach ( array( 'elementor-preview', 'elementor_library', 'et_fb', 'fl_builder', 'ct_builder', 'brizy-edit', 'preview_id', 'customize_changeset_uuid' ) as $k ) {
+		if ( isset( $_GET[ $k ] ) ) {
+			return true;
+		}
+	}
+	// phpcs:enable
+	return function_exists( 'is_preview' ) && is_preview();
+}
+
+/**
+ * The post the card belongs to, or null. Page builders (Elementor single-post templates, block themes,
+ * Divi...) render the post body outside the main loop, so in_the_loop() / is_main_query() are not
+ * reliable: what counts is that the content being filtered is the single post the page is about.
+ */
+function yaa_sl_target_post() {
+	if ( ! is_singular( 'post' ) || yaa_sl_is_builder_screen() ) {
+		return null;
+	}
+	// Not for excerpts (wp_trim_excerpt runs the_content), SEO plugins reading the content in <head>, feeds, REST.
+	if ( doing_filter( 'get_the_excerpt' ) || doing_filter( 'wp_trim_excerpt' ) || doing_filter( 'the_excerpt' ) || doing_action( 'wp_head' ) || doing_action( 'wp_footer' ) ) {
+		return null;
+	}
+	if ( ( function_exists( 'wp_is_serving_rest_request' ) && wp_is_serving_rest_request() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || wp_doing_ajax() ) {
+		return null;
+	}
+	$post = get_post();
+	if ( ! $post || 'post' !== $post->post_type || (int) get_queried_object_id() !== (int) $post->ID ) {
+		return null;
+	}
+	return $post;
+}
+
+/** the_content filter: add the card to the page's own post, once per request. */
+function yaa_sl_filter_content( $content ) {
+	if ( yaa_sl_state() ) {
 		return $content;
 	}
 	$s = yaa_get_settings();
 	if ( ! yaa_sl_applies( $s ) ) {
 		return $content;
 	}
-	$post = get_post();
-	if ( ! $post || 'post' !== $post->post_type || (int) get_queried_object_id() !== (int) $post->ID ) {
+	$post = yaa_sl_target_post();
+	if ( ! $post ) {
 		return $content;
 	}
 	$card = yaa_sl_data( $post, $s );
@@ -236,11 +286,45 @@ function yaa_sl_filter_content( $content ) {
 	$article = (string) wp_parse_url( get_permalink( $post ), PHP_URL_PATH );
 	$new     = yaa_sl_insert( $content, yaa_sl_card_html( $card, $s, $article ), (int) $s['sl_position'] );
 	if ( $new !== $content ) {
-		$shown = true;
+		yaa_sl_state( true );
 	}
 	return $new;
 }
 add_filter( 'the_content', 'yaa_sl_filter_content', 20 );
+
+/**
+ * Fallback for builders whose body never goes through the_content (or goes through it in a way we skip):
+ * when the server did not insert the card, print it once in a <template> at the end of the page; the card
+ * script moves it after the article's Nth paragraph. Returns the markup ('' when not needed).
+ */
+function yaa_sl_fallback_markup() {
+	if ( yaa_sl_state() ) {
+		return '';
+	}
+	$s = yaa_get_settings();
+	if ( ! yaa_sl_applies( $s ) || ! is_singular( 'post' ) || yaa_sl_is_builder_screen() ) {
+		return '';
+	}
+	$post = get_queried_object();
+	if ( ! $post || empty( $post->ID ) || 'post' !== $post->post_type ) {
+		return '';
+	}
+	$card = yaa_sl_data( $post, $s );
+	if ( ! $card ) {
+		return '';
+	}
+	$article = (string) wp_parse_url( get_permalink( $post ), PHP_URL_PATH );
+	return '<template id="yaa-sl-fallback" data-after="' . (int) $s['sl_position'] . '">' . yaa_sl_card_html( $card, $s, $article ) . '</template>' . "
+";
+}
+
+function yaa_sl_print_fallback() {
+	$html = yaa_sl_fallback_markup();
+	if ( '' !== $html ) {
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by yaa_sl_card_html(), every value escaped there.
+	}
+}
+add_action( 'wp_footer', 'yaa_sl_print_fallback', 5 );
 
 /** Styles and the small card script, only on single posts when the card can appear. */
 function yaa_sl_enqueue() {
