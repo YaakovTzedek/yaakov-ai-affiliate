@@ -47,7 +47,7 @@ t( (bool) preg_match( '/פסקה מספר 3[^<]*<\/p>\s*<aside class="yaa-sl"/u'
 $out2 = apply_filters( 'the_content', $before );
 t( 0 === cards( $out2 ), 'second the_content call in the same request does not double-insert' );
 t( true === yaa_sl_state(), 'state flag set after the insert' );
-t( '' === yaa_sl_fallback_markup(), 'no JS fallback template when the server already inserted the card' );
+t( 0 === strpos( yaa_sl_fallback_markup(), '<template id="yaa-sl-fallback"' ), '1.5.2: JS fallback template is printed even when the server already inserted the card (the script skips it if the card is on the page)' );
 t( false === stripos( $out, 'rel=' ), 'card has no rel attribute at all (follow link)' );
 
 // 2. Not the queried post (related posts / loop grid items inside the template)
@@ -128,11 +128,86 @@ $GLOBALS['wp_query']->the_post();
 ob_start(); the_content(); $page = ob_get_clean();
 t( true === in_the_loop() && 1 === cards( $page ), 'classic loop: card inserted once' );
 
+// 9b. 1.5.2: an earlier the_content call on the queried post inserted the card, but a builder threw that
+// output away and rendered the body again. The body has no card, so the footer template must still be printed.
+reset_state();
+main_query_without_loop( $pid );
+$discarded = apply_filters( 'the_content', $long );
+t( 1 === cards( $discarded ) && true === yaa_sl_state(), 'discarded case: the earlier the_content call inserted the card and set the flag' );
+unset( $discarded );
+$rendered = apply_filters( 'the_content', $long );
+t( 0 === cards( $rendered ), 'discarded case: the Elementor render afterwards has no card (once per request)' );
+$fb = yaa_sl_fallback_markup();
+t( 0 === strpos( $fb, '<template id="yaa-sl-fallback"' ) && 1 === cards( $fb ), 'discarded case: footer fallback template is still printed' );
+ob_start();
+yaa_sl_print_fallback();
+$printed = ob_get_clean();
+t( false !== strpos( $printed, '<template id="yaa-sl-fallback"' ) && false === strpos( $printed, 'yaa-sl: none' ), 'discarded case: wp_footer prints the template and no "none" comment' );
+
+// 9c. 1.5.2: diagnostics when no card can be shown
+reset_state();
+delete_option( 'yaa_sl_last_status' );
+main_query_without_loop( $pid );
+$resp = $GLOBALS['yaa_t_resp'];
+$GLOBALS['yaa_t_resp']['active'] = false;
+$GLOBALS['yaa_t_resp']['reason'] = 'rollout-off';
+$o = yaa_get_settings();
+update_option( 'yaa_settings', array_merge( $o, array( 'sl_course' => 'zzdiag' ) ) ); // new cache key
+ob_start();
+yaa_sl_print_fallback();
+$printed = ob_get_clean();
+t( false !== strpos( $printed, '<!-- yaa-sl: none (api-inactive:rollout-off) -->' ), 'diagnostics: API inactive -> <!-- yaa-sl: none (api-inactive:rollout-off) -->' );
+$last = get_option( 'yaa_sl_last_status' );
+t( is_array( $last ) && 'api-inactive:rollout-off' === $last['reason'] && (int) $last['post'] === (int) $pid, 'diagnostics: reason saved in option yaa_sl_last_status' );
+t( false === strpos( $printed, 'TESTX' ) && false === strpos( (string) wp_json_encode( $last ), 'TESTX' ), 'diagnostics: no affiliate code in the comment or the saved status' );
+$GLOBALS['yaa_t_resp'] = $resp;
+update_option( 'yaa_settings', $o );
+
+reset_state();
+main_query_without_loop( $pid );
+add_filter( 'pre_http_request', $yaa_t_err = function ( $pre, $a, $url ) {
+	if ( 0 !== strpos( $url, 'https://tzedek.me/api/sample-lesson' ) ) { return $pre; }
+	return new WP_Error( 'http_request_failed', 'cURL error 28: timeout for ' . $url );
+}, 20, 3 );
+update_option( 'yaa_settings', array_merge( $o, array( 'sl_course' => 'zzerr' ) ) );
+ob_start();
+yaa_sl_print_fallback();
+$printed = ob_get_clean();
+remove_filter( 'pre_http_request', $yaa_t_err, 20 );
+t( false !== strpos( $printed, '<!-- yaa-sl: none (http-error:http_request_failed) -->' ), 'diagnostics: connection error -> http-error:http_request_failed' );
+t( false === strpos( $printed, 'TESTX' ) && false === strpos( $printed, 'tzedek.me/api' ), 'diagnostics: error comment has no code and no request URL' );
+update_option( 'yaa_settings', $o );
+
+reset_state();
+main_query_without_loop( $pid );
+add_filter( 'pre_http_request', $yaa_t_503 = function ( $pre, $a, $url ) {
+	if ( 0 !== strpos( $url, 'https://tzedek.me/api/sample-lesson' ) ) { return $pre; }
+	return array( 'headers' => array(), 'body' => '', 'response' => array( 'code' => 503, 'message' => 'x' ), 'cookies' => array(), 'filename' => null );
+}, 20, 3 );
+update_option( 'yaa_settings', array_merge( $o, array( 'sl_course' => 'zz503' ) ) );
+ob_start();
+yaa_sl_print_fallback();
+$printed = ob_get_clean();
+remove_filter( 'pre_http_request', $yaa_t_503, 20 );
+t( false !== strpos( $printed, '<!-- yaa-sl: none (http-status-503) -->' ), 'diagnostics: HTTP 503 -> http-status-503' );
+update_option( 'yaa_settings', $o );
+
+reset_state();
+main_query_without_loop( $pid );
+apply_filters( 'the_content', $long );
+ob_start();
+yaa_sl_print_fallback();
+$printed = ob_get_clean();
+t( false !== strpos( $printed, '<template id="yaa-sl-fallback"' ) && false === strpos( $printed, 'yaa-sl: none' ), 'diagnostics: card available -> template, no "none" comment' );
+$last = get_option( 'yaa_sl_last_status' );
+t( is_array( $last ) && 'shown' === $last['reason'], 'diagnostics: status "shown" saved when the card is available' );
+delete_option( 'yaa_sl_last_status' );
+
 // 10. Release hygiene
 $main = file_get_contents( YAA_FILE );
 $readme = file_get_contents( dirname( YAA_FILE ) . '/readme.txt' );
-t( preg_match( '/Version:\s+1\.5\.1/', $main ) && "1.5.1" === YAA_VERSION, 'plugin header + YAA_VERSION are 1.5.1' );
-t( (bool) preg_match( '/Stable tag:\s*1\.5\.1/', $readme ) && false !== strpos( $readme, '= 1.5.1 =' ), 'readme stable tag + changelog 1.5.1' );
+t( preg_match( '/Version:\s+1\.5\.2/', $main ) && "1.5.2" === YAA_VERSION, 'plugin header + YAA_VERSION are 1.5.2' );
+t( (bool) preg_match( '/Stable tag:\s*1\.5\.2/', $readme ) && false !== strpos( $readme, '= 1.5.2 =' ), 'readme stable tag + changelog 1.5.2' );
 t( get_post_field( 'post_content', $pid ) === $before, 'post content in DB unchanged' );
 
 foreach ( array( $pid, $other, $pg ) as $d ) { wp_delete_post( $d, true ); }
