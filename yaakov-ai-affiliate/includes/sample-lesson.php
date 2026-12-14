@@ -16,6 +16,11 @@
  *    render the post body outside the main loop, so the card no longer requires in_the_loop(); it needs
  *    the queried single post, and is added once per request. If the server still cannot add it, a tiny
  *    script puts the card after the article's Nth paragraph (see assets/sample-lesson.js).
+ *  - 1.5.2: the footer <template> is printed even when an earlier the_content call already inserted the
+ *    card (that output may have been thrown away by a builder); the script places it only if the page
+ *    has no card. When no card can be shown, the reason (HTTP error, status, API reason) is saved in the
+ *    option yaa_sl_last_status, shown on the settings page, and printed as <!-- yaa-sl: none (reason) -->
+ *    on single posts (never the affiliate code or any secret).
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -92,7 +97,12 @@ function yaa_sl_data( $post, $s ) {
 	$key    = 'yaa_sl_' . md5( implode( '|', array( $post->ID, $s['code'], $s['sl_mode'], $s['sl_course'], $post->post_modified_gmt, YAA_VERSION ) ) );
 	$cached = get_transient( $key );
 	if ( is_array( $cached ) ) {
-		return empty( $cached['none'] ) ? $cached : null;
+		if ( empty( $cached['none'] ) ) {
+			yaa_sl_note( 'shown', $post );
+			return $cached;
+		}
+		yaa_sl_note( isset( $cached['why'] ) ? $cached['why'] : 'no-card-cached', $post );
+		return null;
 	}
 	$text = wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) );
 	$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
@@ -113,11 +123,69 @@ function yaa_sl_data( $post, $s ) {
 	$data = ( 200 === $code ) ? json_decode( wp_remote_retrieve_body( $res ), true ) : null;
 	$card = yaa_sl_validate( $data );
 	if ( ! $card ) {
-		set_transient( $key, array( 'none' => 1 ), ( 200 === $code ) ? 6 * HOUR_IN_SECONDS : 30 * MINUTE_IN_SECONDS );
+		$why = yaa_sl_failure_reason( $res, $code, $data );
+		set_transient( $key, array( 'none' => 1, 'why' => $why ), ( 200 === $code ) ? 6 * HOUR_IN_SECONDS : 30 * MINUTE_IN_SECONDS );
+		yaa_sl_note( $why, $post );
 		return null;
 	}
 	set_transient( $key, $card, 6 * HOUR_IN_SECONDS );
+	yaa_sl_note( 'shown', $post );
 	return $card;
+}
+
+/**
+ * Why tzedek.me's answer gave no card: a short code only (never the request URL, which carries the
+ * affiliate code, and never the raw response).
+ */
+function yaa_sl_failure_reason( $res, $code, $data ) {
+	if ( is_wp_error( $res ) ) {
+		$ec = preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $res->get_error_code() ) );
+		return 'http-error' . ( '' !== $ec ? ':' . substr( $ec, 0, 40 ) : '' );
+	}
+	if ( 200 !== $code ) {
+		return 'http-status-' . (int) $code;
+	}
+	if ( ! is_array( $data ) ) {
+		return 'invalid-json';
+	}
+	if ( empty( $data['ok'] ) ) {
+		$r = isset( $data['reason'] ) ? preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $data['reason'] ) ) : '';
+		return 'api-not-ok' . ( '' !== $r ? ':' . substr( $r, 0, 40 ) : '' );
+	}
+	if ( empty( $data['active'] ) ) {
+		$r = isset( $data['reason'] ) ? preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $data['reason'] ) ) : '';
+		return 'api-inactive' . ( '' !== $r ? ':' . substr( $r, 0, 40 ) : '' );
+	}
+	return 'invalid-card-data';
+}
+
+/**
+ * Last known sample-lesson status for this site (option yaa_sl_last_status):
+ * array( 'reason' => code, 'post' => post ID, 'time' => unix time ). Request-local copy via $set.
+ */
+function yaa_sl_last_status( $set = null ) {
+	static $cur = null;
+	if ( null !== $set ) {
+		$cur = $set;
+	}
+	return $cur;
+}
+
+/** Remember the latest outcome (writes the option only when the reason or post changed, at most hourly otherwise). */
+function yaa_sl_note( $reason, $post = null ) {
+	$reason = substr( preg_replace( '/[^a-z0-9_:\-]/', '', strtolower( (string) $reason ) ), 0, 80 );
+	$entry  = array(
+		'reason' => $reason,
+		'post'   => ( $post && isset( $post->ID ) ) ? (int) $post->ID : 0,
+		'time'   => time(),
+	);
+	yaa_sl_last_status( $entry );
+	$saved = get_option( 'yaa_sl_last_status' );
+	if ( is_array( $saved ) && isset( $saved['reason'], $saved['post'], $saved['time'] )
+		&& $saved['reason'] === $entry['reason'] && (int) $saved['post'] === $entry['post'] && ( time() - (int) $saved['time'] ) < HOUR_IN_SECONDS ) {
+		return;
+	}
+	update_option( 'yaa_sl_last_status', $entry, false );
 }
 
 /** Keep only well-formed, active cards with tzedek.me URLs. */
@@ -298,9 +366,9 @@ add_filter( 'the_content', 'yaa_sl_filter_content', 20 );
  * script moves it after the article's Nth paragraph. Returns the markup ('' when not needed).
  */
 function yaa_sl_fallback_markup() {
-	if ( yaa_sl_state() ) {
-		return '';
-	}
+	// 1.5.2: printed even when the server already inserted the card somewhere in this request: that
+	// insertion may have gone into content a builder later threw away. assets/sample-lesson.js places
+	// the template only when the page has no card yet, so there is never a duplicate.
 	$s = yaa_get_settings();
 	if ( ! yaa_sl_applies( $s ) || ! is_singular( 'post' ) || yaa_sl_is_builder_screen() ) {
 		return '';
@@ -322,7 +390,45 @@ function yaa_sl_print_fallback() {
 	$html = yaa_sl_fallback_markup();
 	if ( '' !== $html ) {
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by yaa_sl_card_html(), every value escaped there.
+		return;
 	}
+	$comment = yaa_sl_none_comment();
+	if ( '' !== $comment ) {
+		echo $comment . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- reason is restricted to [a-z0-9:_-].
+	}
+}
+
+/**
+ * <!-- yaa-sl: none (reason) --> on a single post where no card can appear, '' otherwise.
+ * The reason is a short code: disabled, no-code, mode-off, builder-screen, http-error:<code>,
+ * http-status-<n>, invalid-json, api-not-ok[:reason], api-inactive[:reason], invalid-card-data.
+ */
+function yaa_sl_none_comment() {
+	if ( is_admin() || is_feed() || ! is_singular( 'post' ) ) {
+		return '';
+	}
+	$s = yaa_get_settings();
+	if ( empty( $s['enabled'] ) ) {
+		$why = 'disabled';
+	} elseif ( '' === $s['code'] ) {
+		$why = 'no-code';
+	} elseif ( 'off' === $s['sl_mode'] ) {
+		$why = 'mode-off';
+	} elseif ( yaa_sl_is_builder_screen() ) {
+		return '';
+	} else {
+		$post = get_queried_object();
+		if ( ! $post || empty( $post->ID ) || 'post' !== $post->post_type ) {
+			return '';
+		}
+		if ( yaa_sl_data( $post, $s ) ) {
+			return ''; // the card is on the page or in the fallback template
+		}
+		$last = yaa_sl_last_status();
+		$why  = ( is_array( $last ) && ! empty( $last['reason'] ) && 'shown' !== $last['reason'] ) ? $last['reason'] : 'no-card';
+	}
+	$why = substr( preg_replace( '/[^a-z0-9_:\-]/', '', strtolower( (string) $why ) ), 0, 80 );
+	return '<!-- yaa-sl: none (' . $why . ') -->';
 }
 add_action( 'wp_footer', 'yaa_sl_print_fallback', 5 );
 
@@ -385,6 +491,21 @@ function yaa_sl_settings_card( $s, $name ) {
 					<option value="<?php echo esc_attr( $s['sl_course'] ); ?>" selected><?php echo esc_html( $s['sl_course'] ); ?></option>
 				<?php endif; ?>
 			</select></label></p>
+		<?php
+		$last = get_option( 'yaa_sl_last_status' );
+		if ( is_array( $last ) && ! empty( $last['reason'] ) ) :
+			$when = ! empty( $last['time'] ) ? wp_date( 'd.m.Y H:i', (int) $last['time'] ) : '';
+			?>
+			<p class="yaa-help">מצב אחרון של כרטיס השיעור לדוגמה:
+				<?php if ( 'shown' === $last['reason'] ) : ?>
+					<strong>הכרטיס הוצג</strong>
+				<?php else : ?>
+					<strong>הכרטיס לא הוצג</strong>, סיבה: <code dir="ltr"><?php echo esc_html( $last['reason'] ); ?></code>
+				<?php endif; ?>
+				<?php if ( ! empty( $last['post'] ) ) : ?>(פוסט <?php echo (int) $last['post']; ?>)<?php endif; ?>
+				<?php if ( '' !== $when ) : ?><span dir="ltr"><?php echo esc_html( $when ); ?></span><?php endif; ?>
+			</p>
+		<?php endif; ?>
 	</div>
 	<?php
 }
