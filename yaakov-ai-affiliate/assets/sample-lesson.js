@@ -145,6 +145,110 @@
 		}
 	}
 
+	/* 1.5.3: the site server could not reach tzedek.me (transport error). Ask from the visitor's browser. */
+	function tzUrl( u ) {
+		try {
+			var x = new URL( String( u || '' ), window.location.href );
+			var h = x.hostname.toLowerCase();
+			return x.protocol === 'https:' && ( h === 'tzedek.me' || h.slice( -10 ) === '.tzedek.me' ) ? x.href : '';
+		} catch ( e ) {
+			return '';
+		}
+	}
+	function clip( v, n ) {
+		return String( v === undefined || v === null ? '' : v ).replace( /<[^>]*>/g, '' ).slice( 0, n );
+	}
+	function el( tag, cls, text ) {
+		var e = document.createElement( tag );
+		if ( cls ) { e.className = cls; }
+		if ( text !== undefined ) { e.textContent = text; }
+		return e;
+	}
+	function buildCard( d, aff, article ) {
+		if ( ! d || ! d.ok || ! d.active || ! d.course || ! d.course.slug || ! d.lesson || ! d.lesson.title ) { return null; }
+		var href = tzUrl( d.cta && d.cta.href );
+		var video = tzUrl( d.lesson.video );
+		if ( ! href || ! video ) { return null; }
+		var poster = tzUrl( d.lesson.poster );
+		var track = tzUrl( d.track );
+		var title = clip( d.lesson.title, 160 );
+		var minutes = parseInt( d.lesson.minutes, 10 ) || 0;
+		var summary = clip( d.lesson.summary, 300 );
+		var from = clip( d.text && d.text.from, 120 );
+		var note = clip( d.text && d.text.note, 160 );
+		var card = el( 'aside', 'yaa-sl' );
+		card.setAttribute( 'dir', 'rtl' );
+		card.setAttribute( 'data-yaa-sl', JSON.stringify( {
+			t: track, aff: aff, c: String( d.course.slug ).toLowerCase().replace( /[^a-z0-9\-]/g, '' ),
+			l: String( d.lesson.slug || '' ).toLowerCase().replace( /[^a-z0-9\-]/g, '' ), a: article
+		} ) );
+		card.setAttribute( 'aria-label', 'שיעור לדוגמה: ' + title );
+		var head = el( 'div', 'yaa-sl-head' );
+		head.appendChild( el( 'span', 'yaa-sl-eyebrow', clip( ( d.text && d.text.eyebrow ) || 'שיעור לדוגמה, בחינם', 60 ) ) );
+		head.appendChild( el( 'p', 'yaa-sl-title', title ) );
+		if ( from ) { head.appendChild( el( 'span', 'yaa-sl-from', from ) ); }
+		card.appendChild( head );
+		var media = el( 'div', 'yaa-sl-media' );
+		if ( poster ) {
+			var img = el( 'img', 'yaa-sl-poster' );
+			img.src = poster; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.width = 1280; img.height = 720;
+			media.appendChild( img );
+		}
+		var btn = el( 'button', 'yaa-sl-play' );
+		btn.type = 'button';
+		btn.setAttribute( 'data-video', video );
+		btn.setAttribute( 'aria-label', 'הפעלת השיעור: ' + title );
+		var tri = el( 'span', '', '\u25B6' );
+		tri.setAttribute( 'aria-hidden', 'true' );
+		btn.appendChild( tri );
+		media.appendChild( btn );
+		if ( minutes > 0 ) { media.appendChild( el( 'span', 'yaa-sl-dur', minutes + ' דק׳' ) ); }
+		card.appendChild( media );
+		var foot = el( 'div', 'yaa-sl-foot' );
+		if ( summary ) { foot.appendChild( el( 'p', 'yaa-sl-sum', summary ) ); }
+		var cta = el( 'a', 'yaa-sl-cta', clip( ( d.cta && d.cta.label ) || 'המשך ללמוד', 40 ) + ' \u2190' );
+		cta.href = href;
+		cta.setAttribute( 'data-tz-aff', '1' );
+		foot.appendChild( cta );
+		var noteEl = el( 'span', 'yaa-sl-note', note + ( note ? ' · ' : '' ) );
+		noteEl.appendChild( el( 'span', 'yaa-sl-disc', 'קישור שותפים' ) );
+		foot.appendChild( noteEl );
+		card.appendChild( foot );
+		return card;
+	}
+	function placeCard( card, n ) {
+		for ( var i = 0; i < HOSTS.length; i++ ) {
+			var hosts = document.querySelectorAll( HOSTS[ i ] );
+			for ( var h = 0; h < hosts.length; h++ ) {
+				var p = nthParagraph( hosts[ h ], n );
+				if ( ! p || ! p.parentNode ) { continue; }
+				p.parentNode.insertBefore( card, p.nextSibling );
+				return true;
+			}
+		}
+		return false;
+	}
+	function loadRemote() {
+		var box = document.getElementById( 'yaa-sl-remote' );
+		if ( ! box || off || ! window.fetch || document.querySelector( '.yaa-sl[data-yaa-sl]' ) || document.getElementById( 'yaa-sl-fallback' ) ) {
+			return;
+		}
+		var url = tzUrl( box.getAttribute( 'data-api' ) );
+		if ( ! url || url.indexOf( 'https://tzedek.me/api/sample-lesson' ) !== 0 ) { return; }
+		var n = parseInt( box.getAttribute( 'data-after' ), 10 );
+		if ( ! n || n < 1 ) { n = 3; }
+		var aff = box.getAttribute( 'data-aff' ) || '';
+		var article = box.getAttribute( 'data-article' ) || '';
+		window.fetch( url, { credentials: 'omit', mode: 'cors' } ).then( function ( r ) {
+			return r.ok ? r.json() : null;
+		} ).then( function ( d ) {
+			if ( ! d || document.querySelector( '.yaa-sl[data-yaa-sl]' ) ) { return; }
+			var card = buildCard( d, aff, article );
+			if ( card && placeCard( card, n ) ) { initCard( card ); }
+		} ).catch( function () {} );
+	}
+
 	Array.prototype.forEach.call( document.querySelectorAll( '.yaa-sl[data-yaa-sl]' ), initCard );
 	placeFallback();
+	loadRemote();
 })();

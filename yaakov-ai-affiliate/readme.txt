@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,9 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.5.3 =
+* Fix: when the site's server cannot reach tzedek.me for the sample lesson (WordPress error http_request_failed, for example a request that takes longer than the 3 second limit), the visitor's browser asks tzedek.me for the lesson and the card script places it after the same paragraph. Nothing changes when the server gets the lesson itself, and no browser request is made when tzedek.me answered that there is no card.
 
 = 1.5.2 =
 * Fix: the fallback sample lesson card (the template placed by the card script) is now printed even if an earlier content rendering in the same request already inserted the card and that output was later dropped by the page builder. The script adds it only when the page has no card, so there is never a duplicate.

@@ -157,6 +157,7 @@ ob_start();
 yaa_sl_print_fallback();
 $printed = ob_get_clean();
 t( false !== strpos( $printed, '<!-- yaa-sl: none (api-inactive:rollout-off) -->' ), 'diagnostics: API inactive -> <!-- yaa-sl: none (api-inactive:rollout-off) -->' );
+t( false === strpos( $printed, 'yaa-sl-remote' ), '1.5.3: no browser fallback when tzedek.me answered that the card is inactive' );
 $last = get_option( 'yaa_sl_last_status' );
 t( is_array( $last ) && 'api-inactive:rollout-off' === $last['reason'] && (int) $last['post'] === (int) $pid, 'diagnostics: reason saved in option yaa_sl_last_status' );
 t( false === strpos( $printed, 'TESTX' ) && false === strpos( (string) wp_json_encode( $last ), 'TESTX' ), 'diagnostics: no affiliate code in the comment or the saved status' );
@@ -175,7 +176,10 @@ yaa_sl_print_fallback();
 $printed = ob_get_clean();
 remove_filter( 'pre_http_request', $yaa_t_err, 20 );
 t( false !== strpos( $printed, '<!-- yaa-sl: none (http-error:http_request_failed) -->' ), 'diagnostics: connection error -> http-error:http_request_failed' );
-t( false === strpos( $printed, 'TESTX' ) && false === strpos( $printed, 'tzedek.me/api' ), 'diagnostics: error comment has no code and no request URL' );
+$comment_only = preg_replace( '/<div id="yaa-sl-remote"[^>]*><\/div>/', '', $printed );
+t( false === strpos( $comment_only, 'TESTX' ) && false === strpos( $comment_only, 'tzedek.me/api' ), 'diagnostics: error comment has no code and no request URL' );
+t( 1 === substr_count( $printed, '<div id="yaa-sl-remote"' ) && false !== strpos( $printed, 'data-api="https://tzedek.me/api/sample-lesson?' ), '1.5.3: connection error -> browser fallback element with the API request' );
+t( (bool) preg_match( '/id="yaa-sl-remote"[^>]*data-after="3"/', $printed ), '1.5.3: browser fallback carries the paragraph position' );
 update_option( 'yaa_settings', $o );
 
 reset_state();
@@ -206,8 +210,8 @@ delete_option( 'yaa_sl_last_status' );
 // 10. Release hygiene
 $main = file_get_contents( YAA_FILE );
 $readme = file_get_contents( dirname( YAA_FILE ) . '/readme.txt' );
-t( preg_match( '/Version:\s+1\.5\.2/', $main ) && "1.5.2" === YAA_VERSION, 'plugin header + YAA_VERSION are 1.5.2' );
-t( (bool) preg_match( '/Stable tag:\s*1\.5\.2/', $readme ) && false !== strpos( $readme, '= 1.5.2 =' ), 'readme stable tag + changelog 1.5.2' );
+t( preg_match( '/Version:\s+1\.5\.3/', $main ) && "1.5.3" === YAA_VERSION, 'plugin header + YAA_VERSION are 1.5.3' );
+t( (bool) preg_match( '/Stable tag:\s*1\.5\.3/', $readme ) && false !== strpos( $readme, '= 1.5.3 =' ), 'readme stable tag + changelog 1.5.3' );
 t( get_post_field( 'post_content', $pid ) === $before, 'post content in DB unchanged' );
 
 foreach ( array( $pid, $other, $pg ) as $d ) { wp_delete_post( $d, true ); }
