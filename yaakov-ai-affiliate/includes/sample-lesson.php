@@ -89,6 +89,28 @@ function yaa_sl_post_tags( $post_id ) {
 	return implode( ', ', array_slice( array_unique( $names ), 0, 12 ) );
 }
 
+
+/**
+ * The tzedek.me URL for one post's card (same query the server sends).
+ */
+function yaa_sl_request_url( $post, $s ) {
+	$text = wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) );
+	$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
+	$args = array(
+		'aff'     => $s['code'],
+		'site'    => (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ),
+		'article' => (string) wp_parse_url( get_permalink( $post ), PHP_URL_PATH ),
+		'slug'    => $post->post_name,
+		'title'   => wp_strip_all_tags( get_the_title( $post ) ),
+		'tags'    => yaa_sl_post_tags( $post->ID ),
+		'text'    => function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 400 ) : substr( $text, 0, 800 ),
+		'course'  => $s['sl_course'],
+		'mode'    => $s['sl_mode'],
+		'v'       => YAA_VERSION,
+	);
+	return add_query_arg( array_map( 'rawurlencode', $args ), YAA_SL_API );
+}
+
 /**
  * The card data for one post, from tzedek.me (cached 6 hours per post; a failed call is retried
  * after 30 minutes). Returns an array, or null when no card should be shown.
@@ -104,21 +126,7 @@ function yaa_sl_data( $post, $s ) {
 		yaa_sl_note( isset( $cached['why'] ) ? $cached['why'] : 'no-card-cached', $post );
 		return null;
 	}
-	$text = wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) );
-	$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
-	$args = array(
-		'aff'     => $s['code'],
-		'site'    => (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ),
-		'article' => (string) wp_parse_url( get_permalink( $post ), PHP_URL_PATH ),
-		'slug'    => $post->post_name,
-		'title'   => wp_strip_all_tags( get_the_title( $post ) ),
-		'tags'    => yaa_sl_post_tags( $post->ID ),
-		'text'    => function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 400 ) : substr( $text, 0, 800 ),
-		'course'  => $s['sl_course'],
-		'mode'    => $s['sl_mode'],
-		'v'       => YAA_VERSION,
-	);
-	$res  = wp_remote_get( add_query_arg( array_map( 'rawurlencode', $args ), YAA_SL_API ), array( 'timeout' => 3, 'user-agent' => 'YaakovAIAffiliate/' . YAA_VERSION ) );
+	$res  = wp_remote_get( yaa_sl_request_url( $post, $s ), array( 'timeout' => 3, 'user-agent' => 'YaakovAIAffiliate/' . YAA_VERSION ) );
 	$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
 	$data = ( 200 === $code ) ? json_decode( wp_remote_retrieve_body( $res ), true ) : null;
 	$card = yaa_sl_validate( $data );
@@ -396,6 +404,40 @@ function yaa_sl_print_fallback() {
 	if ( '' !== $comment ) {
 		echo $comment . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- reason is restricted to [a-z0-9:_-].
 	}
+	$remote = yaa_sl_remote_markup();
+	if ( '' !== $remote ) {
+		echo $remote; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- attributes escaped in yaa_sl_remote_markup().
+	}
+}
+
+/**
+ * 1.5.3: when the site's own server-side call to tzedek.me failed at the transport level
+ * (http_request_failed: timeout, blocked outbound HTTP...), the visitor's browser can still reach
+ * tzedek.me. Print the request in a hidden element; assets/sample-lesson.js fetches it and places the
+ * card. Only for transport errors, never when tzedek.me answered "no card". The element carries the
+ * same query the server sends (including the affiliate code, which is public in every partner link).
+ */
+function yaa_sl_remote_markup() {
+	if ( is_admin() || is_feed() || ! is_singular( 'post' ) || yaa_sl_is_builder_screen() ) {
+		return '';
+	}
+	$s = yaa_get_settings();
+	if ( ! yaa_sl_applies( $s ) ) {
+		return '';
+	}
+	$post = get_queried_object();
+	if ( ! $post || empty( $post->ID ) || 'post' !== $post->post_type ) {
+		return '';
+	}
+	if ( yaa_sl_data( $post, $s ) ) {
+		return '';
+	}
+	$last = yaa_sl_last_status();
+	$why  = ( is_array( $last ) && isset( $last['reason'] ) ) ? (string) $last['reason'] : '';
+	if ( 0 !== strpos( $why, 'http-error' ) ) {
+		return '';
+	}
+	return '<div id="yaa-sl-remote" hidden data-after="' . (int) $s['sl_position'] . '" data-api="' . esc_url( yaa_sl_request_url( $post, $s ) ) . '" data-aff="' . esc_attr( $s['code'] ) . '" data-article="' . esc_attr( (string) wp_parse_url( get_permalink( $post ), PHP_URL_PATH ) ) . '"></div>' . "\n";
 }
 
 /**
