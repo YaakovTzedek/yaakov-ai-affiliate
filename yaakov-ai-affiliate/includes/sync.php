@@ -2,7 +2,8 @@
 /**
  * 1.2.0: daily course sync from tzedek.me + automatic "קורסי AI" menu link.
  *
- * Source: the schema.org ItemList (JSON-LD) on https://tzedek.me/video-courses.
+ * Source (1.5.4): the public course feed https://tzedek.me/api/affiliate/courses (every live video course plus
+ * pre-sale courses). Fallback: the schema.org ItemList (JSON-LD) on https://tzedek.me/video-courses.
  * Every Course there has url /course/<slug>-video-course, name, description, image.
  * Local page slug = <slug> (same as the built-in list: claude-video-course -> /video-courses/claude/).
  * The built-in list in pages-data.php stays as the fallback when the fetch fails.
@@ -11,6 +12,42 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 define( 'YAA_SOURCE_URL', 'https://tzedek.me/video-courses' );
+define( 'YAA_FEED_URL', 'https://tzedek.me/api/affiliate/courses' );
+
+/** 1.5.4: parse the JSON course feed. Same item shape as yaa_parse_courses_html (+ status). Pure: no WP calls. */
+function yaa_parse_courses_feed( $body ) {
+	$out = array();
+	$d   = is_string( $body ) ? json_decode( $body, true ) : null;
+	if ( ! is_array( $d ) || empty( $d['courses'] ) || ! is_array( $d['courses'] ) ) {
+		return $out;
+	}
+	$seen = array();
+	foreach ( $d['courses'] as $c ) {
+		if ( ! is_array( $c ) ) {
+			continue;
+		}
+		$url = isset( $c['url'] ) ? (string) $c['url'] : '';
+		if ( ! preg_match( '#^https://tzedek\.me/course/([a-z0-9][a-z0-9-]{0,80})-video-course/?$#', $url, $mm ) ) {
+			continue;
+		}
+		$slug = $mm[1];
+		$name = isset( $c['title'] ) ? trim( yaa_strip( $c['title'] ) ) : '';
+		if ( isset( $seen[ $slug ] ) || '' === $name ) {
+			continue;
+		}
+		$img = ( isset( $c['image'] ) && is_string( $c['image'] ) && preg_match( '#^https://[a-z0-9.-]*tzedek\.me/#', $c['image'] ) ) ? $c['image'] : '';
+		$seen[ $slug ] = 1;
+		$out[] = array(
+			'slug'        => $slug,
+			'name'        => mb_substr( 'קורס וידאו: ' . $name, 0, 200 ),
+			'description' => mb_substr( isset( $c['pitch'] ) ? trim( yaa_strip( $c['pitch'] ) ) : '', 0, 1500 ),
+			'image'       => $img,
+			'url'         => 'https://tzedek.me/course/' . $slug . '-video-course',
+			'status'      => ( isset( $c['status'] ) && 'presale' === $c['status'] ) ? 'presale' : 'live',
+		);
+	}
+	return $out;
+}
 define( 'YAA_CRON_HOOK', 'yaa_daily_sync' );
 
 /** Parse the tzedek.me HTML. Returns list of array( slug, name, description, image, url ) or array() on failure. Pure: no WP calls. */
@@ -85,14 +122,21 @@ function yaa_fetch_remote_courses( $force = false ) {
 			return $c;
 		}
 	}
-	$r = wp_remote_get( YAA_SOURCE_URL, array(
+	$req  = array(
 		'timeout'     => 15,
 		'redirection' => 3,
 		'user-agent'  => 'YaakovAIAffiliate/' . YAA_VERSION . '; ' . home_url( '/' ),
-	) );
+	);
 	$list = array();
+	$r    = wp_remote_get( YAA_FEED_URL, $req );
 	if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
-		$list = yaa_parse_courses_html( wp_remote_retrieve_body( $r ) );
+		$list = yaa_parse_courses_feed( wp_remote_retrieve_body( $r ) );
+	}
+	if ( count( $list ) < 3 ) { // feed down: the JSON-LD on /video-courses (live courses only).
+		$r = wp_remote_get( YAA_SOURCE_URL, $req );
+		if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
+			$list = yaa_parse_courses_html( wp_remote_retrieve_body( $r ) );
+		}
 	}
 	if ( count( $list ) >= 3 ) { // sanity: a broken page must not look like "no courses".
 		set_transient( 'yaa_remote_courses', $list, 12 * HOUR_IN_SECONDS );
@@ -103,16 +147,25 @@ function yaa_fetch_remote_courses( $force = false ) {
 	return is_array( $last ) ? $last : array();
 }
 
-/** HTML for a course that is not in the built-in list (promo.js does not know it, so render it statically). */
+/**
+ * HTML for a course that is not in the built-in list. 1.5.4: promo.js (2.2) reads the same feed, so it renders the full
+ * course page (lessons, free lessons, price, pre-sale label) like the built-in courses. The static block stays inside
+ * <noscript> for visitors without JavaScript and for the old promo.js.
+ */
 function yaa_remote_course_html( $c ) {
+	return '<div data-tzedek-promo="course" data-course="' . esc_attr( $c['slug'] ) . '" style="min-height:900px"></div>'
+		. "\n" . '<noscript>' . yaa_remote_course_static( $c ) . '</noscript>';
+}
+
+/** The static course block (before 1.5.4 this was the whole page). */
+function yaa_remote_course_static( $c ) {
 	$link = esc_url( $c['url'] ) . '?aff={{AFF}}';
 	$img  = $c['image'] ? '<p><a href="' . $link . '"><img src="' . esc_url( $c['image'] ) . '" alt="' . esc_attr( preg_replace( '/^קורס וידאו:\s*/u', '', $c['name'] ) ) . '" style="max-width:100%;height:auto;border-radius:12px" loading="lazy"></a></p>' : '';
 	return '<div class="yaa-course" style="max-width:820px;margin:32px auto;direction:rtl;text-align:right">'
 		. $img
 		. '<p>' . esc_html( $c['description'] ) . '</p>'
 		. '<p><a class="yaa-btn" href="' . $link . '" style="display:inline-block;padding:12px 24px;background:#111;color:#fff;border-radius:8px;text-decoration:none">לקורס ב-tzedek.me</a></p>'
-		. '</div>'
-		. "\n" . '<noscript><p><a href="' . $link . '">לקורס ב-tzedek.me</a> (קישור שותפים)</p></noscript>';
+		. '</div>';
 }
 
 /** Built-in pages + remote courses not in it. Each: array( slug, title, html-with-{{AFF}} ). */
