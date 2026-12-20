@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.4
+Stable tag: 1.5.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,9 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.5.5 =
+* Pre-sale courses (Meta Muse) in the course grid link straight to the course page on tzedek.me with your affiliate code, so the visitor never lands on a page your site has not created yet.
 
 = 1.5.4 =
 * All courses, always current: the bundled promo script (2.2) reads the public course list from tzedek.me (https://tzedek.me/api/affiliate/courses) instead of a fixed list of 14. Every promo type, the course grid, the /video-courses/ index and the course pages show every live course and pre-sale courses (marked "בהרשמה מוקדמת"). The course count in the index header comes from the list. Free lessons: each course's real number, neutral wording in general headers.
