@@ -1,5 +1,5 @@
 /*!
- * Tzedek Affiliate Promo v2.2
+ * Tzedek Affiliate Promo v2.2.1
  * קידום קורסי הווידאו של יעקב צדק (https://tzedek.me/video-courses) עם קישור השותפים שלכם.
  * קובץ אחד, בלי תלויות, בלי jQuery. קריאת רשת אחת: רשימת הקורסים העדכנית מ-https://tzedek.me/api/affiliate/courses
  * (נשמרת ל-30 דקות בדפדפן; אם אין תשובה תוך 3 שניות משתמשים ברשימה המובנית למטה), ותמונת המרצה (אופציונלי).
@@ -868,7 +868,9 @@
       var link = local
         ? '<a class="tzp-btn" href="' + esc(localUrl(c)) + '">\u05DC\u05E2\u05DE\u05D5\u05D3 \u05D4\u05E7\u05D5\u05E8\u05E1 \u2190</a>'
         : '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>\u05DC\u05E7\u05D5\u05E8\u05E1 \u2190</a>';
-      if (isPre(c) && !local) { link = '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>\u05DC\u05D4\u05E8\u05E9\u05DE\u05D4 \u05DE\u05D5\u05E7\u05D3\u05DE\u05EA \u2190</a>'; }
+      // 2.2.1: a pre-sale course always links straight to its page on tzedek.me with the partner code (sign-up happens there,
+      // and a partner site may not have a local page for it yet)
+      if (isPre(c)) { link = '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>\u05DC\u05D4\u05E8\u05E9\u05DE\u05D4 \u05DE\u05D5\u05E7\u05D3\u05DE\u05EA \u2190</a>'; }
       return '<li class="tzp-card">' + (isPre(c) ? '<span class="tzp-tag">' + esc(freeTag(c)) + '</span>' : '') + '<h4>' + esc(c[1]) + '</h4><p>' + esc(c[2]) + '</p>' +
         '<span class="tzp-meta">' + c[3] + ' \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD' + (c[10] && !isPre(c) ? ' \u00B7 ' + c[10] + ' \u05D1\u05D7\u05D9\u05E0\u05DD' : '') + ' \u00B7 ' + esc(priceOf(c)) + '</span>' + link + '</li>';
     }
