@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.3
+Stable tag: 1.5.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,11 +19,11 @@ Shows promotions for Yaakov Tzedek's Hebrew AI video courses (tzedek.me) on your
 * סוגים: חלון קופץ, סרגל תחתון, באנר בתוך המאמר, באנר צף בצד, קוביות קורסים (או אוטומטי לפי הכמות).
 * מתג הפעלה וכיבוי כללי.
 * שיעור לדוגמה באמצע הכתבות (1.5.0): שיעור חינמי מהקורס הכי קרוב לנושא הפוסט, וכפתור "המשך ללמוד" לדף הקורס עם קוד השותף. מצבים: אוטומטי (ברירת מחדל), תמיד, כבוי. מיקום: אחרי פסקה 2-6. קורס קבוע או אוטומטי.
-* כפתור "צור עמודי קורסים": יוצר עמוד אינדקס בכתובת /video-courses/ ועוד 14 עמודי קורסים. יוצר רק עמודים חסרים, לא מוחק ולא משנה שום דבר קיים.
+* כפתור "צור עמודי קורסים": יוצר עמוד אינדקס בכתובת /video-courses/ ועמוד לכל קורס. הרשימה מתעדכנת מ-tzedek.me כל יום, כולל קורסים חדשים וקורסים בהרשמה מוקדמת. יוצר רק עמודים חסרים, לא מוחק ולא משנה שום דבר קיים.
 
 Technical notes:
 
-* The script is bundled (no external requests except the optional lecturer photo from tzedek.me), uses Shadow DOM with the `tzp-` prefix, and never runs twice on a page (guard: `data-tzp-loaded` on the html element).
+* The script is bundled. External requests: the public course list https://tzedek.me/api/affiliate/courses (from the visitor's browser, no cookies, cached 30 minutes; the daily page sync reads it server side) and the optional lecturer photo from tzedek.me. It uses Shadow DOM with the `tzp-` prefix, and never runs twice on a page (guard: `data-tzp-loaded` on the html element).
 * Affiliate links are normal follow links (rel="noopener") that carry your affiliate code, and each link is labelled "affiliate link" next to it. The plugin never adds noindex or nofollow anywhere.
 * Kill switch for one browser: add `?tzp=off` to any URL (`?tzp=on` to undo).
 * Uninstalling removes the plugin settings only. Created pages are kept.
@@ -39,6 +39,11 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.5.4 =
+* All courses, always current: the bundled promo script (2.2) reads the public course list from tzedek.me (https://tzedek.me/api/affiliate/courses) instead of a fixed list of 14. Every promo type, the course grid, the /video-courses/ index and the course pages show every live course and pre-sale courses (marked "בהרשמה מוקדמת"). The course count in the index header comes from the list. Free lessons: each course's real number, neutral wording in general headers.
+* If tzedek.me does not answer within 3 seconds: the last list from the visit, else the built-in list. Nothing breaks.
+* Daily page sync reads the same list (fallback: the JSON-LD on /video-courses), so pre-sale courses get a page too. Pages the plugin added for new courses now render through the script (full course page); the old static block stays inside noscript. Pages edited by hand are never touched.
 
 = 1.5.3 =
 * Fix: when the site's server cannot reach tzedek.me for the sample lesson (WordPress error http_request_failed, for example a request that takes longer than the 3 second limit), the visitor's browser asks tzedek.me for the lesson and the card script places it after the same paragraph. Nothing changes when the server gets the lesson itself, and no browser request is made when tzedek.me answered that there is no card.

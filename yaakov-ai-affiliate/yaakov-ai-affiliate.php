@@ -3,7 +3,7 @@
  * Plugin Name:       Yaakov AI Affiliate
  * Plugin URI:        https://tzedek.me/affiliate
  * Description:       מציג באתר שלכם פרסומות לקורסי הווידאו של יעקב צדק עם קוד השותף האישי שלכם, ויוצר את עמודי הקורסים. מתקינים, מדביקים קוד שותף, וזהו.
- * Version:           1.5.3
+ * Version:           1.5.4
  * Requires at least: 5.0
  * Requires PHP:      7.4
  * Author:            Yaakov Tzedek
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YAA_VERSION', '1.5.3' );
+define( 'YAA_VERSION', '1.5.4' );
 define( 'YAA_FILE', __FILE__ );
 define( 'YAA_DIR', plugin_dir_path( __FILE__ ) );
 require_once YAA_DIR . 'includes/sync.php';

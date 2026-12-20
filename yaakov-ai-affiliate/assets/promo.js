@@ -1,7 +1,8 @@
 /*!
- * Tzedek Affiliate Promo v2.1
+ * Tzedek Affiliate Promo v2.2
  * קידום קורסי הווידאו של יעקב צדק (https://tzedek.me/video-courses) עם קישור השותפים שלכם.
- * קובץ אחד, בלי תלויות, בלי jQuery, בלי קריאות רשת (חוץ מתמונת המרצה, אופציונלי).
+ * קובץ אחד, בלי תלויות, בלי jQuery. קריאת רשת אחת: רשימת הקורסים העדכנית מ-https://tzedek.me/api/affiliate/courses
+ * (נשמרת ל-30 דקות בדפדפן; אם אין תשובה תוך 3 שניות משתמשים ברשימה המובנית למטה), ותמונת המרצה (אופציונלי).
  * כל העיצוב בתוך Shadow DOM עם קידומת tzp-, אין משתנים גלובליים.
  * עוצמה (INTENSITY) וסוגי פרסומות נבחרים ב-CONFIG, ראו README. מחולל הגדרות: configurator.html
  * כיבוי מיידי: הוסיפו ?tzp=off לכתובת כלשהי באתר (מכבה בדפדפן הזה), או DISABLED: true למטה.
@@ -97,17 +98,24 @@
       SKIP_PATHS: [],
       HIDE_FOR_LOGGED_IN: false,    // true = לא להציג למחוברים לוורדפרס (body.logged-in)
 
+      // רשימת הקורסים העדכנית מ-tzedek.me (כל הקורסים החיים + קורסים בהרשמה מוקדמת). false = רק הרשימה המובנית
+      COURSES_FEED: true,
+
       // true או ?tzp=debug: הדפסות לקונסול
       DEBUG: false
     };
 
     /* =====================================================================
-     * נתונים: לפי https://tzedek.me/video-courses (נבדק 17.10.2026)
+     * נתונים. המקור: https://tzedek.me/api/affiliate/courses (אותם מוצרים, שיעורים, שיעורי חינם ומחירים של /video-courses).
+     * הרשימה למטה היא גיבוי בלבד, למקרה שהרשימה מהשרת לא הגיעה (נבדק 20.12.2026).
      * ===================================================================== */
+    var FEED_URL = 'https://tzedek.me/api/affiliate/courses';
     var ORIGIN = 'https://tzedek.me';
     var PRICE = '297 \u20AA + \u05DE\u05E2\u05F4\u05DE';   // 297 ₪ + מע״מ (כל קורס, תשלום חד פעמי)
     var AVATAR = ORIGIN + '/course/yaakov-tzedek.webp';
-    // [מזהה, שם, כותרת משנה, שיעורים, נתיב בעמוד האתר, מילות מפתח להתאמה להקשר, תיאור (מילה במילה מ-meta של עמוד הקורס), למי מתאים (מתוך /video-courses), שעות צפייה]
+    // [0 מזהה, 1 שם, 2 כותרת משנה, 3 שיעורים, 4 נתיב בעמוד האתר, 5 מילות מפתח להתאמה להקשר, 6 תיאור, 7 למי מתאים, 8 שעות צפייה,
+    //  9 סטטוס ('live' | 'presale'), 10 שיעורי חינם (null = לא ידוע), 11 שורת מחיר, 12 כתובת הקורס ב-tzedek.me, 13 שורה נוספת (בונוס)]
+    // הרשימה המובנית (גיבוי) לא קובעת מספר שיעורי חינם: הטקסטים אז ניטרליים ("שיעורים ראשונים בחינם").
     var COURSES = [
       ['claude', 'קלוד (Claude)', 'מהשיחה הראשונה ועד עבודה אמיתית', 50, 'claude-video-course', /claude|קלוד/i, "קורס וידאו בעברית על קלוד (Claude): 50 שיעורים על מסכים אמיתיים, מהשיחה הראשונה ועד פרויקטים, ארטיפקטים, חיבורים, סקילים וקאוורק, וקלוד לכל מחלקה בעסק. שלושת השיעורים הראשונים בחינם.", "לבעלי עסקים, מנהלים ועובדים שרוצים שקלוד (Claude) יעשה עבודה אמיתית ולא רק יענה על שאלות.", 3],
       ['chatgpt', 'ChatGPT לעבודה', 'מצ\'אט לעובד דיגיטלי', 50, 'chatgpt-video-course', /chatgpt|צ'אט\s?ג'י|צאט\s?ג'י/i, "קורס וידאו בעברית על ChatGPT: 50 שיעורים על מסכים אמיתיים, מבקשה נכונה ועד Work, משימות מתוזמנות, Plugins ו-ChatGPT לכל מחלקה בעסק. שלושת השיעורים הראשונים בחינם.", "לבעלי עסקים, מנהלים ועובדים שמשתמשים בצ'אט ג'י פי טי (ChatGPT) כמו במנוע חיפוש ורוצים שיעשה בשבילם עבודה אמיתית.", 3],
@@ -122,32 +130,42 @@
       ['chatgpt-ads', 'פרסום ממומן ב-ChatGPT', 'מהחשבון ועד ההמרה', 50, 'chatgpt-ads-video-course', /chatgpt\s?ads|פרסום ממומן|קמפיין|ppc|פיקסל|pixel/i, "קורס וידאו בעברית על פרסום ממומן ב-ChatGPT (ChatGPT Ads): מסכים אמיתיים מקמפיין ישראלי, מפתיחת החשבון ועד הפיקסל, רמזי ההקשר וההמרות. שלושת השיעורים הראשונים בחינם.", "לבעלי עסקים, משווקים ואנשי סוכנויות שרוצים לפרסם ב-ChatGPT נכון מהיום הראשון.", 3],
       ['facebook-assistant', 'קלוד קוד כעוזר לפייסבוק', "אוטומציות מותרות ולוח ניהול", 56, 'facebook-assistant-video-course', /פייסבוק|facebook|אינסטגרם|instagram|סושיאל|social/i, "קורס וידאו בעברית: קלוד קוד (Claude Code) כעוזר לפייסבוק. 56 שיעורים על פרסום ותזמון לעמוד העסקי ולאינסטגרם דרך הממשק הרשמי של Meta, טיוטות לתגובות ולהודעות, שיטה לענות בקבוצות כשאתם מפרסמים בעצמכם, ולוח ניהול אחד. בלי עקיפות ובלי פרסום אוטומטי בפרופיל. 3 שיעורים ראשונים בחינם.", "לבעלי עסקים, יועצים ומנהלי סושיאל שמקבלים לקוחות מפייסבוק ורוצים לחסוך זמן בעבודה החוזרת.", 4],
       ['game-dev-ai', 'עיצוב ופיתוח משחקים עם AI', 'קלוד קוד ו-ChatGPT', 60, 'game-dev-ai-video-course', /משחק|game|phaser|itch/i, "קורס וידאו בעברית: 60 שיעורים שבהם בונים משחקים אמיתיים לדפדפן ולטלפון עם Claude Code ו-ChatGPT. עיצוב משחק, Phaser 4, גרפיקה עם ChatGPT, פלטפורמר, פאזל, סאונד, בדיקות ופרסום ב-itch.io. שלושת השיעורים הראשונים בחינם.", "למתחילים בלי רקע בתכנות שרוצים לבנות משחק משלהם, ליוצרי תוכן, למורים שרוצים משחקי לימוד בעברית ולסטודיו קטן שרוצה אב טיפוס מהר.", 4],
-      ['ai-implementation', 'הטמעת AI בארגון', 'מהמדיניות ועד צוות שעובד', 52, 'ai-implementation-video-course', /הטמעת|בארגון|organi[sz]ation|מדיניות/i, "קורס וידאו בעברית למנהלים: הטמעת AI בארגון מהמדיניות ועד צוות שעובד. 52 שיעורים: אפיון ובחירת תהליך ראשון, מדיניות AI, תיקון 13 וחוק ה-AI האירופי בשפה פשוטה, הרשאות וספר פרומפטים, הדרכה אגף אחרי אגף, פיילוט ומדידת ROI. שלושת השיעורים הראשונים בחינם.", "למנכ\"לים, סמנכ\"לי תפעול, מנהלי משאבי אנוש והדרכה ומנהלי מערכות מידע, ולכל מי שקיבל את המשימה להוביל את ה-AI בארגון.", 3]
+      ['ai-implementation', 'הטמעת AI בארגון', 'מהמדיניות ועד צוות שעובד', 52, 'ai-implementation-video-course', /הטמעת|בארגון|organi[sz]ation|מדיניות/i, "קורס וידאו בעברית למנהלים: הטמעת AI בארגון מהמדיניות ועד צוות שעובד. 52 שיעורים: אפיון ובחירת תהליך ראשון, מדיניות AI, תיקון 13 וחוק ה-AI האירופי בשפה פשוטה, הרשאות וספר פרומפטים, הדרכה אגף אחרי אגף, פיילוט ומדידת ROI. שלושת השיעורים הראשונים בחינם.", "למנכ\"לים, סמנכ\"לי תפעול, מנהלי משאבי אנוש והדרכה ומנהלי מערכות מידע, ולכל מי שקיבל את המשימה להוביל את ה-AI בארגון.", 3],
+      ['meta-muse', 'Meta Muse (מיוז)', 'הסוכן של מטא לפייסבוק ואינסטגרם', 74, 'meta-muse-video-course', /\bmuse\b|מיוז|meta\s?ai/i, "קורס וידאו בעברית על Muse, הסוכן של מטא: חשבונות אינסטגרם, קבוצות ועמודי פייסבוק, Threads, דוחות מודעות, חשבון חסום ופרודוקטיביות. הקורס עולה בקרוב: נרשמים מראש ומקבלים 3 שיעורי ניסיון בחינם.", "בעלי עסקים, מנהלי סושיאל ומשווקים שעובדים עם פייסבוק ואינסטגרם", 0, 'presale', 3, PRICE, '', 'למי שקונה את הקורס לבד: קורס הווידאו של SocialFlow (50 שיעורים) במתנה']
     ];
+    // התאמה להקשר: מהספציפי לכללי. קורסים שמגיעים רק מהשרת נבדקים אחרי אלה
+    var CTX_ORDER = ['claude-code', 'claude-design', 'claude-skills', 'chatgpt-ads', 'grok-bot', 'base44', 'lovable', 'mcp', 'ai-agents', 'meta-muse', 'facebook-assistant', 'game-dev-ai', 'ai-implementation', 'chatgpt', 'claude'];
+    var KNOWN_RE = {};
+    for (var q0 = 0; q0 < COURSES.length; q0++) { KNOWN_RE[COURSES[q0][0]] = COURSES[q0][5]; }
     // כשאין התאמה להקשר של הדף, מסובבים בין אלה
     var POPULAR = ['claude', 'chatgpt', 'claude-code', 'ai-agents', 'lovable'];
 
     // וריאציות טקסט (מתחלפות בין ביקורים). {c} = שם הקורס, {n} = מספר שיעורים
     var VARIANTS = [
       { h: 'רוצים ללמוד AI בעברית, על מסכים אמיתיים?',
-        s: '{c}: {n} שיעורי וידאו קצרים. 3 השיעורים הראשונים חינם, בלי הרשמה.',
+        s: '{c}: {n} שיעורי וידאו קצרים. {F}, בלי הרשמה.',
         b: 'לצפייה בשיעורי החינם' },
       { h: 'קורס וידאו אחד, גישה לכל החיים',
-        s: 'תשלום חד פעמי, בלי מנוי. {c}, {n} שיעורים, ' + PRICE + '.',
+        s: 'תשלום חד פעמי, בלי מנוי. {c}, {n} שיעורים, {p}.',
         b: 'לפרטים על הקורס' },
       { h: 'מה אפשר לבנות עם AI כבר השבוע?',
         s: 'ב"{c}" עוברים משיעור ראשון למשהו שעובד, ובסוף אפשר לבקש תעודת סיום.',
         b: 'בואו לראות' },
       { h: 'לפני שקונים, תראו מה בפנים',
-        s: 'בכל קורס 3 שיעורים פתוחים לכולם. אפשר להתחיל מ"{c}".',
+        s: 'בכל קורס יש שיעורים פתוחים לכולם. אפשר להתחיל מ"{c}".',
         b: 'צפו בחינם' }
     ];
     var BAR_LINES = [
-      'קורס AI בווידאו בעברית: {c}. 3 שיעורים ראשונים חינם.',
+      'קורס AI בווידאו בעברית: {c}. {F}.',
       '{n} שיעורי וידאו על {c}, גישה לכל החיים.',
       'ללמוד {c} על מסכים אמיתיים. התחילו בחינם.',
       'קורסי AI בעברית של יעקב צדק. {c}: צפו בשיעורי החינם.'
     ];
+    // קורס בהרשמה מוקדמת (עוד לא במכירה): טקסט משלו, הקישור לעמוד ההרשמה עם קוד השותף
+    var PRESALE_VARIANT = { h: 'קורס חדש בדרך: {c}',
+      s: '{n} שיעורי וידאו בעברית. נרשמים מראש בחינם ומקבלים {F}.',
+      b: 'להרשמה מוקדמת' };
+    var PRESALE_BAR = 'קורס חדש בהרשמה מוקדמת: {c}. נרשמים בחינם ומקבלים {F}.';
 
     /* =====================================================================
      * כלים פנימיים
@@ -186,7 +204,93 @@
     function qs(name) {
       try { return new URLSearchParams(loc.search).get(name); } catch (e) { return null; }
     }
-    function fill(t, c) { return t.replace(/\{c\}/g, c[1]).replace(/\{n\}/g, c[3]); }
+    function isPre(c) { return !!c && c[9] === 'presale'; }
+    function priceOf(c) { return (c && c[11]) || PRICE; }
+    function freeTxt(c) {             // "3 השיעורים הראשונים חינם" לפי הנתון של הקורס, או ניסוח ניטרלי כשהמספר לא ידוע
+      var f = c && c[10];
+      if (isPre(c)) { return f ? f + ' שיעורי ניסיון בחינם' : 'שיעורי ניסיון בחינם'; }
+      return f ? f + ' השיעורים הראשונים חינם' : 'השיעורים הראשונים חינם';
+    }
+    function freeTag(c) {
+      if (isPre(c)) { return 'בהרשמה מוקדמת'; }
+      return c && c[10] ? c[10] + ' שיעורים ראשונים חינם' : 'שיעורים ראשונים בחינם';
+    }
+    function fill(t, c) {
+      return t.replace(/\{c\}/g, c[1]).replace(/\{n\}/g, c[3]).replace(/\{p\}/g, priceOf(c)).replace(/\{F\}/g, freeTxt(c));
+    }
+    function liveCount() { var n = 0; for (var j = 0; j < COURSES.length; j++) { if (!isPre(COURSES[j])) { n++; } } return n; }
+    function liveCourses() { return COURSES.filter(function (c) { return !isPre(c); }); }
+    function preCourses() { return COURSES.filter(isPre); }
+    function samePrice() {           // שורת מחיר אחת כשכל הקורסים החיים באותו מחיר
+      var seen = {}, list = [];
+      liveCourses().forEach(function (c) { var p = priceOf(c); if (!seen[p]) { seen[p] = 1; list.push(p); } });
+      return list.length === 1 ? list[0] : '';
+    }
+
+    /* =====================================================================
+     * רשימת הקורסים מהשרת (sessionStorage ל-30 דקות, 3 שניות לכל היותר, גיבוי = הרשימה המובנית)
+     * ===================================================================== */
+    var FEED_KEY = 'tzp:feed2', FEED_TTL = 30 * 60000, FEED_TIMEOUT = 3000;
+    function reEsc(x) { return String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+    function kwRe(o) {                // מילות מפתח לקורס שהרשימה המובנית לא מכירה: שם הכלי + חלקי השם (עברית / אנגלית בסוגריים)
+      var parts = [o.tool].concat(String(o.title || '').split(/[()]/));
+      var out = [];
+      for (var j = 0; j < parts.length; j++) {
+        var w = String(parts[j] || '').trim();
+        if (w.length >= 3 && out.indexOf(w) < 0) { out.push(reEsc(w).replace(/\s+/g, '\\s?')); }
+      }
+      try { return out.length ? new RegExp(out.join('|'), 'i') : /(?!)/; } catch (e) { return /(?!)/; }
+    }
+    function feedRow(o, old) {
+      var id = String(o.id || '');
+      return [id, String(o.title || ''), String(o.subtitle || (old && old[2]) || ''), Number(o.lessons) || 0, String(o.slug || id + '-video-course'),
+        KNOWN_RE[id] || kwRe(o), String(o.pitch || (old && old[6]) || ''), String(o.forWho || (old && old[7]) || ''), Number(o.hours) || 0,
+        o.status === 'presale' ? 'presale' : 'live', Number(o.freeLessons) || null, String(o.priceLine || PRICE), String(o.url || ''), String(o.note || '')];
+    }
+    function validFeed(d) {
+      if (!d || !d.courses || !d.courses.length || d.courses.length > 300) { return null; }
+      var rows = [];
+      for (var j = 0; j < d.courses.length; j++) {
+        var o = d.courses[j];
+        if (o && /^[a-z0-9][a-z0-9-]{0,80}$/.test(String(o.id || '')) && o.title && /^https:\/\/tzedek\.me\//.test(String(o.url || ''))) {
+          rows.push(feedRow(o, courseById(String(o.id))));
+        }
+      }
+      return rows.length >= 3 ? rows : null;
+    }
+    var feedSource = 'embedded';
+    function applyFeed(d, src) {
+      var rows = validFeed(d);
+      if (!rows) { return false; }
+      COURSES = rows; feedSource = src;
+      log('courses from ' + src + ': ' + rows.length);
+      return true;
+    }
+    function feedCached(maxAge) {
+      try {
+        var raw = win.sessionStorage.getItem(FEED_KEY); if (!raw) { return null; }
+        var v = JSON.parse(raw);
+        return v && v.d && (maxAge === Infinity || Date.now() - v.at < maxAge) ? v.d : null;
+      } catch (e) { return null; }
+    }
+    function loadFeed(done) {        // done() נקרא בדיוק פעם אחת
+      var called = false;
+      function finish() { if (!called) { called = true; done(); } }
+      if (!truthy(CONFIG.COURSES_FEED) || !win.fetch) { finish(); return; }
+      if (applyFeed(feedCached(FEED_TTL), 'cache')) { finish(); return; }
+      var ctl = win.AbortController ? new AbortController() : null;
+      var timer = win.setTimeout(function () { try { ctl && ctl.abort(); } catch (e) {} applyFeed(feedCached(Infinity), 'stale-cache'); finish(); }, FEED_TIMEOUT);
+      win.fetch(FEED_URL, { mode: 'cors', credentials: 'omit', cache: 'default', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          win.clearTimeout(timer);
+          if (called) { return; }
+          if (applyFeed(d, 'network')) { try { win.sessionStorage.setItem(FEED_KEY, JSON.stringify({ at: Date.now(), d: d })); } catch (e) {} }
+          else { applyFeed(feedCached(Infinity), 'stale-cache'); }
+          finish();
+        })
+        ['catch'](function () { win.clearTimeout(timer); applyFeed(feedCached(Infinity), 'stale-cache'); finish(); });
+    }
 
     /* =====================================================================
      * מתג כיבוי, דילוג על דפים, אימות הגדרות
@@ -267,10 +371,15 @@
       base: ''
     };
     if (!O.mid) { O.midCount = 0; }
-    (function () {
+    function setRotate() {           // אחרי טעינת הרשימה: רק מזהים שקיימים, ובלי קורסים בהרשמה מוקדמת (אלא אם ביקשו אותם במפורש)
       var ids = [].concat(CONFIG.ROTATE_COURSES || []);
+      O.rotate = [];
       for (var j = 0; j < ids.length; j++) { if (courseById(String(ids[j])) && O.rotate.indexOf(String(ids[j])) < 0) { O.rotate.push(String(ids[j])); } }
-      if (!O.rotate.length) { O.rotate = POPULAR.slice(); }
+      if (!O.rotate.length) { O.rotate = POPULAR.filter(function (id) { var c = courseById(id); return c && !isPre(c); }); }
+      if (!O.rotate.length) { O.rotate = liveCourses().slice(0, 5).map(function (c) { return c[0]; }); }
+    }
+    (function () {
+      setRotate();
       var b = String(CONFIG.COURSES_BASE || '/courses').toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '');
       if (b.charAt(0) !== '/') { b = '/' + b; }
       if (!/^(\/[a-z0-9_\-\u0590-\u05FF.]+)+$/.test(b)) { b = '/courses'; }
@@ -310,8 +419,8 @@
       if (O.mode === 'course' && O.fixed) { c = courseById(O.fixed); if (c) { return c; } }
       if (O.mode === 'auto') {
         if (!ctx) { ctx = contextText(); }
-        // התאמה להקשר: מהספציפי לכללי (הסדר ב-COURSES הפוך חלקית, לכן מסדרים כאן)
-        var order = ['claude-code', 'claude-design', 'claude-skills', 'chatgpt-ads', 'grok-bot', 'base44', 'lovable', 'mcp', 'ai-agents', 'facebook-assistant', 'game-dev-ai', 'ai-implementation', 'chatgpt', 'claude'];
+        // התאמה להקשר: מהספציפי לכללי (CTX_ORDER), ואחריהם כל שאר הקורסים מהרשימה
+        var order = CTX_ORDER.concat(COURSES.map(function (x) { return x[0]; }).filter(function (id) { return CTX_ORDER.indexOf(id) < 0; }));
         for (var j = 0; j < order.length; j++) {
           var cc = courseById(order[j]);
           if (cc && cc[5].test(ctx) && !(uniq && usedCourses.indexOf(cc[0]) >= 0)) { return cc; }
@@ -325,12 +434,14 @@
       return courseById(list[start]);
     }
     function note(c) { if (c && usedCourses.indexOf(c[0]) < 0) { usedCourses.push(c[0]); } return c; }
+    function pageUrl(c) { return (c[12] && /^https:\/\/tzedek\.me\//.test(c[12])) ? c[12] : ORIGIN + '/course/' + c[4]; }
     function url(c) {
-      var base = (CONFIG.LINK_TARGET === 'course' && c) ? ORIGIN + '/course/' + c[4] : ORIGIN + '/video-courses';
+      var base = ((CONFIG.LINK_TARGET === 'course' || isPre(c)) && c) ? pageUrl(c) : ORIGIN + '/video-courses';
       return base + '?' + encodeURIComponent(CONFIG.AFF_PARAM) + '=' + encodeURIComponent(code);
     }
     function catalogUrl() { return ORIGIN + '/video-courses?' + encodeURIComponent(CONFIG.AFF_PARAM) + '=' + encodeURIComponent(code); }
     function variant(offset) { return VARIANTS[(counter + offset) % VARIANTS.length]; }
+    function variantFor(c, v) { return isPre(c) ? PRESALE_VARIANT : v; }
     function target() { return CONFIG.LINK_NEW_TAB ? ' target="_blank"' : ''; }
     var REL = ' rel="noopener" data-tz-aff="1"';
 
@@ -603,21 +714,21 @@
       popupCount += 1; popupOpen = true;
       if (sessGet() === 0) { store('popup', Date.now()); }   // מרווח הימים נמדד מהביקור הראשון שבו הוצג פופאפ
       sessInc();
-      var c = pickCourse(0), v = variant(0);
+      var c = pickCourse(0), v = variantFor(c, variant(0));
       var h = makeHost('display:block;', 'popup');
       h.wrap.innerHTML =
         '<div class="tzp-overlay" role="presentation">' +
         '<div class="tzp-modal" role="dialog" aria-modal="true" aria-labelledby="tzp-pt" aria-describedby="tzp-pd" tabindex="-1">' +
         '<div class="tzp-m-top"><button class="tzp-x" type="button" aria-label="\u05E1\u05D2\u05D9\u05E8\u05D4">\u00D7</button>' +
-        '<span class="tzp-tag">3 \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD \u05E8\u05D0\u05E9\u05D5\u05E0\u05D9\u05DD \u05D7\u05D9\u05E0\u05DD</span>' +
+        '<span class="tzp-tag">' + esc(freeTag(c)) + '</span>' +
         '<h2 id="tzp-pt">' + esc(v.h) + '</h2></div>' +
         '<div class="tzp-m-body"><div class="tzp-m-row">' + avatarHtml() +
         '<div><strong>' + esc(c[1]) + '</strong><div class="tzp-meta">' + esc(c[2]) + '</div></div></div>' +
         '<p id="tzp-pd">' + esc(fill(v.s, c)) + '</p>' +
         '<div class="tzp-m-actions"><a class="tzp-btn tzp-cta" href="' + esc(url(c)) + '"' + target() + REL + '>' + esc(v.b) + ' \u2190</a>' +
-        '<div class="tzp-m-sub"><a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>\u05DC\u05DB\u05DC ' + COURSES.length + ' \u05D4\u05E7\u05D5\u05E8\u05E1\u05D9\u05DD</a>' +
+        '<div class="tzp-m-sub"><a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>\u05DC\u05DB\u05DC ' + liveCount() + ' \u05D4\u05E7\u05D5\u05E8\u05E1\u05D9\u05DD</a>' +
         '<button class="tzp-link tzp-later" type="button">\u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5</button></div></div>' +
-        '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD \u00B7 ' + esc(PRICE) + ' \u00B7 \u05EA\u05E9\u05DC\u05D5\u05DD \u05D7\u05D3 \u05E4\u05E2\u05DE\u05D9</div></div></div></div>';
+        '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD \u00B7 ' + esc(priceOf(c)) + (isPre(c) ? ' \u00B7 \u05D1\u05D4\u05E9\u05E7\u05D4' : ' \u00B7 \u05EA\u05E9\u05DC\u05D5\u05DD \u05D7\u05D3 \u05E4\u05E2\u05DE\u05D9') + '</div></div></div></div>';
       wireAvatar(h.root);
       var overlay = h.wrap.querySelector('.tzp-overlay'), modal = h.wrap.querySelector('.tzp-modal');
       var xBtn = h.wrap.querySelector('.tzp-x'), later = h.wrap.querySelector('.tzp-later'), cta = h.wrap.querySelector('.tzp-cta');
@@ -681,7 +792,7 @@
       if (!preview && (!cooled('bar', O.barDays) || !cooled('cta', CONFIG.CTA_COOLDOWN_DAYS))) { log('bar capped'); return; }
       win.setTimeout(safe(function () {
         if (!doc.body || skipByBody() || popupOpen || onCoursePage || !takeBanner()) { return; }
-        var c = note(pickCourse(1)), line = BAR_LINES[(counter + 1) % BAR_LINES.length];
+        var c = note(pickCourse(1)), line = isPre(c) ? PRESALE_BAR : BAR_LINES[(counter + 1) % BAR_LINES.length];
         var pos = CONFIG.BAR_POSITION === 'top' ? 'tzp-top' : 'tzp-bottom';
         var h = makeHost('display:block;', 'bar');
         h.wrap.innerHTML =
@@ -716,7 +827,7 @@
         if (!doc.body || skipByBody() || sideEl) { return; }
         if (popupOpen && tries++ < 3) { win.setTimeout(safe(show, 'side-retry'), 8000); return; }
         if (popupOpen || onCoursePage || !takeBanner()) { return; }
-        var c = note(pickCourse(3, null, true)), v = variant(3);
+        var c = note(pickCourse(3, null, true)), v = variantFor(c, variant(3));
         var h = makeHost('display:block;', 'side');
         h.wrap.innerHTML =
           '<div class="tzp-side tzp-s-' + O.sidePos + '" role="complementary" aria-label="\u05E7\u05D9\u05D3\u05D5\u05DD \u05E7\u05D5\u05E8\u05E1\u05D9\u05DD" style="--tzp-off:' + (isSet(CONFIG.BAR_BOTTOM_OFFSET_PX) ? Math.max(0, parseInt(CONFIG.BAR_BOTTOM_OFFSET_PX, 10) || 0) : 0) + 'px">' +
@@ -724,7 +835,7 @@
           '<div class="tzp-m-row">' + avatarHtml() + '<div><strong>' + esc(c[1]) + '</strong><div class="tzp-meta">' + esc(c[2]) + '</div></div></div>' +
           '<p>' + esc(fill(v.s, c)) + '</p>' +
           '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>' + esc(v.b) + ' \u2190</a>' +
-          '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD \u00B7 ' + esc(PRICE) + '</div></div>';
+          '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD \u00B7 ' + esc(priceOf(c)) + '</div></div>';
         wireAvatar(h.root);
         var card = h.wrap.querySelector('.tzp-side');
         h.wrap.querySelector('.tzp-x').addEventListener('click', function () {
@@ -746,59 +857,75 @@
      * ===================================================================== */
     function inlineHtml(c, v, mode) {
       return '<div class="tzp-inline" role="complementary">' + avatarHtml() +
-        '<div class="tzp-i-txt"><span class="tzp-tag">\u05E7\u05D5\u05E8\u05E1 \u05D5\u05D9\u05D3\u05D0\u05D5 \u00B7 3 \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD \u05D7\u05D9\u05E0\u05DD</span>' +
+        '<div class="tzp-i-txt"><span class="tzp-tag">\u05E7\u05D5\u05E8\u05E1 \u05D5\u05D9\u05D3\u05D0\u05D5 \u00B7 ' + esc(freeTag(c)) + '</span>' +
         '<h3>' + esc(v.h) + '</h3><p>' + esc(fill(v.s, c)) + '</p>' +
         '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD</div></div>' +
         '<div class="tzp-i-act"><a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>' + esc(v.b) + ' \u2190</a>' +
-        '<span class="tzp-meta">' + esc(PRICE) + '</span></div></div>';
+        '<span class="tzp-meta">' + esc(priceOf(c)) + '</span></div></div>';
     }
     function localUrl(c) { return O.base + (c ? '/' + c[0] : ''); }
     function cardHtml(c, local) {
       var link = local
         ? '<a class="tzp-btn" href="' + esc(localUrl(c)) + '">\u05DC\u05E2\u05DE\u05D5\u05D3 \u05D4\u05E7\u05D5\u05E8\u05E1 \u2190</a>'
         : '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>\u05DC\u05E7\u05D5\u05E8\u05E1 \u2190</a>';
-      return '<li class="tzp-card"><h4>' + esc(c[1]) + '</h4><p>' + esc(c[2]) + '</p>' +
-        '<span class="tzp-meta">' + c[3] + ' \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD \u00B7 ' + esc(PRICE) + '</span>' + link + '</li>';
+      if (isPre(c) && !local) { link = '<a class="tzp-btn" href="' + esc(url(c)) + '"' + target() + REL + '>\u05DC\u05D4\u05E8\u05E9\u05DE\u05D4 \u05DE\u05D5\u05E7\u05D3\u05DE\u05EA \u2190</a>'; }
+      return '<li class="tzp-card">' + (isPre(c) ? '<span class="tzp-tag">' + esc(freeTag(c)) + '</span>' : '') + '<h4>' + esc(c[1]) + '</h4><p>' + esc(c[2]) + '</p>' +
+        '<span class="tzp-meta">' + c[3] + ' \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD' + (c[10] && !isPre(c) ? ' \u00B7 ' + c[10] + ' \u05D1\u05D7\u05D9\u05E0\u05DD' : '') + ' \u00B7 ' + esc(priceOf(c)) + '</span>' + link + '</li>';
+    }
+    function countLine() {           // "35 קורסים על מסכים אמיתיים, ועוד קורס אחד בהרשמה מוקדמת." (מהרשימה, לא מספר קבוע)
+      var n = liveCount(), p = preCourses().length;
+      return n + ' \u05E7\u05D5\u05E8\u05E1\u05D9\u05DD \u05E2\u05DC \u05DE\u05E1\u05DB\u05D9\u05DD \u05D0\u05DE\u05D9\u05EA\u05D9\u05D9\u05DD' +
+        (p === 1 ? ', \u05D5\u05E2\u05D5\u05D3 \u05E7\u05D5\u05E8\u05E1 \u05D0\u05D7\u05D3 \u05D1\u05D4\u05E8\u05E9\u05DE\u05D4 \u05DE\u05D5\u05E7\u05D3\u05DE\u05EA' : p > 1 ? ', \u05D5\u05E2\u05D5\u05D3 ' + p + ' \u05D1\u05D4\u05E8\u05E9\u05DE\u05D4 \u05DE\u05D5\u05E7\u05D3\u05DE\u05EA' : '') + '.';
     }
     function gridHtml() {
       return '<h3 class="tzp-grid-h">\u05E7\u05D5\u05E8\u05E1\u05D9 AI \u05D1\u05D5\u05D5\u05D9\u05D3\u05D0\u05D5 \u05D1\u05E2\u05D1\u05E8\u05D9\u05EA</h3>' +
-        '<p class="tzp-grid-s">' + COURSES.length + ' \u05E7\u05D5\u05E8\u05E1\u05D9\u05DD \u05E2\u05DC \u05DE\u05E1\u05DB\u05D9\u05DD \u05D0\u05DE\u05D9\u05EA\u05D9\u05D9\u05DD. 3 \u05D4\u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD \u05D4\u05E8\u05D0\u05E9\u05D5\u05E0\u05D9\u05DD \u05D1\u05DB\u05DC \u05E7\u05D5\u05E8\u05E1 \u05D7\u05D9\u05E0\u05DD, \u05D2\u05D9\u05E9\u05D4 \u05DC\u05DB\u05DC \u05D4\u05D7\u05D9\u05D9\u05DD.</p>' +
-        '<ul class="tzp-grid">' + COURSES.map(function (c) { return cardHtml(c, false); }).join('') + '</ul>' +
+        '<p class="tzp-grid-s">' + esc(countLine()) + ' \u05E9\u05D9\u05E2\u05D5\u05E8\u05D9\u05DD \u05E8\u05D0\u05E9\u05D5\u05E0\u05D9\u05DD \u05D1\u05D7\u05D9\u05E0\u05DD \u05D1\u05DB\u05DC \u05E7\u05D5\u05E8\u05E1, \u05D2\u05D9\u05E9\u05D4 \u05DC\u05DB\u05DC \u05D4\u05D7\u05D9\u05D9\u05DD.</p>' +
+        '<ul class="tzp-grid">' + liveCourses().concat(preCourses()).map(function (c) { return cardHtml(c, false); }).join('') + '</ul>' +
         '<div class="tzp-disc">\u05E7\u05D9\u05E9\u05D5\u05E8\u05D9 \u05E9\u05D5\u05EA\u05E4\u05D9\u05DD \u00B7 <a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>\u05DC\u05E7\u05D8\u05DC\u05D5\u05D2 \u05D4\u05DE\u05DC\u05D0 \u05D1-tzedek.me</a></div>';
     }
     // ----- עמודי קורסים (עמוד לכל קורס + אינדקס). הטקסטים נלקחו מ-tzedek.me (ראו README) -----
     var AFF_NOTE = 'קישור שותפים: אם תרכשו דרך הכפתור, האתר הזה עשוי לקבל עמלה, ללא תוספת עלות עבורכם. הקורס נמכר ומסופק על ידי יעקב צדק (tzedek.me).';
-    function courseUrl(c) { return ORIGIN + '/course/' + c[4] + '?' + encodeURIComponent(CONFIG.AFF_PARAM) + '=' + encodeURIComponent(code); }
+    function courseUrl(c) { return pageUrl(c) + '?' + encodeURIComponent(CONFIG.AFF_PARAM) + '=' + encodeURIComponent(code); }
     function relatedCourses(c) {
-      var i = COURSES.indexOf(c), out = [];
-      for (var j = 1; j <= 3; j++) { out.push(COURSES[(i + j) % COURSES.length]); }
+      var list = liveCourses(), i = list.indexOf(c), out = [];
+      for (var j = 1; j <= 3 && j <= list.length; j++) { var r = list[(i + j + list.length) % list.length]; if (r !== c) { out.push(r); } }
       return out;
     }
     function courseHtml(c, asH1) {
-      var H = asH1 ? 'h1' : 'h2';
+      var H = asH1 ? 'h1' : 'h2', pre = isPre(c), pr = priceOf(c);
       var rel = relatedCourses(c).map(function (r) { return cardHtml(r, O.pages); }).join('');
+      var stats = '<li><strong>' + c[3] + '</strong> שיעורי וידאו</li>' +
+        (c[8] ? '<li>כ-<strong>' + c[8] + '</strong> שעות צפייה</li>' : '') +
+        (c[10] ? '<li><strong>' + c[10] + '</strong> ' + (pre ? 'שיעורי ניסיון בחינם' : 'שיעורים בחינם') + '</li>' : '') +
+        '<li><strong>' + esc(pr) + '</strong>' + (pre ? ' בהשקה' : ', תשלום חד פעמי') + '</li>';
+      var incl = pre
+        ? '<li>הרשמה מוקדמת בחינם, בלי התחייבות</li><li>' + esc(freeTxt(c)) + ' לפני שמחליטים</li><li>הודעה במייל ביום שהקורס עולה</li>' + (c[13] ? '<li>' + esc(c[13]) + '</li>' : '')
+        : '<li>כל שיעורי הקורס, בלי הגבלת זמן ומכל מכשיר</li><li>עדכונים עתידיים לאותו קורס</li><li>תעודת סיום לפי בקשה</li><li>' + esc(freeTxt(c)) + ', פתוחים לכולם בלי הרשמה</li>';
+      var n = liveCount();
       return '<article class="tzp-cp">' +
-        '<div class="tzp-cp-hero"><span class="tzp-tag">קורס וידאו · 3 שיעורים ראשונים בחינם</span>' +
+        '<div class="tzp-cp-hero"><span class="tzp-tag">' + (pre ? 'קורס וידאו · בהרשמה מוקדמת' : 'קורס וידאו · ' + esc(freeTag(c))) + '</span>' +
         '<' + H + ' class="tzp-cp-h">קורס וידאו: ' + esc(c[1]) + '</' + H + '>' +
         '<p class="tzp-cp-sub">' + esc(c[2]) + '</p>' +
-        '<ul class="tzp-cp-stats"><li><strong>' + c[3] + '</strong> שיעורי וידאו</li><li>כ-<strong>' + c[8] + '</strong> שעות צפייה</li><li><strong>3</strong> שיעורים בחינם</li><li><strong>' + esc(PRICE) + '</strong>, תשלום חד פעמי</li></ul></div>' +
+        '<ul class="tzp-cp-stats">' + stats + '</ul></div>' +
         '<div class="tzp-cp-body">' +
         '<p>' + esc(c[6]) + '</p>' +
-        '<div><h3>למי הקורס מתאים</h3><p>' + esc(c[7]) + '</p></div>' +
-        '<div><h3>מה כלול במחיר</h3><ul class="tzp-cp-list"><li>כל שיעורי הקורס, בלי הגבלת זמן ומכל מכשיר</li><li>עדכונים עתידיים לאותו קורס</li><li>תעודת סיום לפי בקשה</li><li>3 השיעורים הראשונים פתוחים לכולם בחינם, בלי הרשמה</li></ul></div>' +
-        '<div class="tzp-cp-cta"><a class="tzp-btn tzp-lg" href="' + esc(courseUrl(c)) + '"' + target() + REL + '>לצפייה בשיעורי החינם ובקורס ב-tzedek.me ←</a>' +
-        '<span class="tzp-meta">' + esc(PRICE) + ' · תשלום חד פעמי, בלי מנוי</span></div>' +
+        (c[7] ? '<div><h3>למי הקורס מתאים</h3><p>' + esc(c[7]) + '</p></div>' : '') +
+        '<div><h3>' + (pre ? 'מה מקבלים בהרשמה המוקדמת' : 'מה כלול במחיר') + '</h3><ul class="tzp-cp-list">' + incl + '</ul></div>' +
+        '<div class="tzp-cp-cta"><a class="tzp-btn tzp-lg" href="' + esc(courseUrl(c)) + '"' + target() + REL + '>' + (pre ? 'להרשמה מוקדמת ב-tzedek.me ←' : 'לצפייה בשיעורי החינם ובקורס ב-tzedek.me ←') + '</a>' +
+        '<span class="tzp-meta">' + esc(pr) + (pre ? ' בהשקה · ההרשמה חינמית' : ' · תשלום חד פעמי, בלי מנוי') + '</span></div>' +
         '<div class="tzp-disc">' + esc(AFF_NOTE) + ' חלק מהכלים שמלמדים בקורס דורשים מנוי משלהם, ומסבירים זאת בשיעורים הראשונים.</div>' +
-        '<div class="tzp-cp-rel"><h3>קורסים נוספים</h3><ul class="tzp-grid">' + rel + '</ul></div>' +
-        '<div class="tzp-cp-nav">' + (O.pages ? '<a class="tzp-link" href="' + esc(localUrl()) + '">לכל ' + COURSES.length + ' הקורסים</a>' : '<a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>לכל ' + COURSES.length + ' הקורסים ב-tzedek.me</a>') + '</div>' +
+        (rel ? '<div class="tzp-cp-rel"><h3>קורסים נוספים</h3><ul class="tzp-grid">' + rel + '</ul></div>' : '') +
+        '<div class="tzp-cp-nav">' + (O.pages ? '<a class="tzp-link" href="' + esc(localUrl()) + '">לכל ' + n + ' הקורסים</a>' : '<a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>לכל ' + n + ' הקורסים ב-tzedek.me</a>') + '</div>' +
         '</div></article>';
     }
     function coursesHtml(asH1) {
       var H = asH1 ? 'h1' : 'h2';
-      return '<article class="tzp-cp"><div class="tzp-cp-hero"><span class="tzp-tag">3 שיעורים ראשונים חינם בכל קורס</span>' +
+      var sp = samePrice(), p = preCourses().length;
+      return '<article class="tzp-cp"><div class="tzp-cp-hero"><span class="tzp-tag">שיעורים ראשונים בחינם בכל קורס</span>' +
         '<' + H + ' class="tzp-cp-h">קורסי AI בווידאו בעברית</' + H + '>' +
-        '<p class="tzp-cp-sub">' + COURSES.length + ' קורסים על מסכים אמיתיים, ' + esc(PRICE) + ' לקורס, תשלום חד פעמי וגישה לכל החיים.</p></div>' +
-        '<div class="tzp-cp-body"><ul class="tzp-grid">' + COURSES.map(function (c) { return cardHtml(c, true); }).join('') + '</ul>' +
+        '<p class="tzp-cp-sub">' + liveCount() + ' קורסים על מסכים אמיתיים' + (sp ? ', ' + esc(sp) + ' לקורס' : '') + ', תשלום חד פעמי וגישה לכל החיים' +
+        (p === 1 ? '. ועוד קורס אחד בהרשמה מוקדמת.' : p > 1 ? '. ועוד ' + p + ' קורסים בהרשמה מוקדמת.' : '.') + '</p></div>' +
+        '<div class="tzp-cp-body"><ul class="tzp-grid">' + preCourses().concat(liveCourses()).map(function (c) { return cardHtml(c, true); }).join('') + '</ul>' +
         '<div class="tzp-disc">' + esc(AFF_NOTE) + ' <a class="tzp-link" href="' + esc(catalogUrl()) + '"' + target() + REL + '>לקטלוג המלא ב-tzedek.me</a></div></div></article>';
     }
     function courseFromPath() {          // /courses/claude-code  או  /claude-code-video-course
@@ -818,7 +945,7 @@
         var v = (o.vIdx && VARIANTS[(o.vIdx - 1) % VARIANTS.length]) || variant(o.voff === undefined ? 2 : o.voff);
         c = pickCourse(o.coff === undefined ? 2 : o.coff, o.forced, o.uniq);
         if (o.note) { note(c); }
-        h.wrap.innerHTML = inlineHtml(c, v, mode);
+        h.wrap.innerHTML = inlineHtml(c, variantFor(c, v), mode);
       }
       wireAvatar(h.root);
       h.wrap.querySelectorAll('a[data-tz-aff]').forEach(function (a) { a.addEventListener('click', ctaClick()); });
@@ -968,8 +1095,9 @@
       var vi = detectVirtual();
       if (vi && mountVirtual(vi)) { onCoursePage = true; virtualDone = true; }
     }
+    var feedReady = false, domReady = false;
     var start = safe(function () {
-      if (started) { return; } started = true;
+      if (started || !feedReady || !domReady) { return; } started = true;
       if (skipByBody()) { log('skip by body class'); return; }
       if (!virtualDone) { tryVirtual(); }
       renderContainers();
@@ -978,10 +1106,14 @@
       win.addEventListener('load', safe(function () { win.setTimeout(renderContainers, 400); }, 'late-containers'));
     }, 'start');
 
-    if (doc.readyState === 'loading') {
-      if (doc.body && !skipByBody()) { safe(tryVirtual, 'early-virtual')(); }
-      doc.addEventListener('DOMContentLoaded', start);
-    } else { start(); }
+    // קודם רשימת הקורסים (מהמטמון מיד, מהשרת עד 3 שניות), אחר כך הכול כרגיל
+    loadFeed(safe(function () {
+      feedReady = true; setRotate();
+      if (doc.readyState === 'loading' && doc.body && !skipByBody()) { safe(tryVirtual, 'early-virtual')(); }
+      start();
+    }, 'feed'));
+    function domOk() { domReady = true; start(); }
+    if (doc.readyState === 'loading') { doc.addEventListener('DOMContentLoaded', domOk); } else { domOk(); }
   } catch (e) {
     try { if (window.console && /[?&]tzp=debug/.test(location.search)) { console.log('[tzp] fatal', e); } } catch (e2) {}
   }
