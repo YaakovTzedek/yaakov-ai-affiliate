@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Yaakov AI Affiliate
  * Plugin URI:        https://tzedek.me/affiliate
- * Description:       מציג באתר שלכם פרסומות לקורסי הווידאו של יעקב צדק עם קוד השותף האישי שלכם, ויוצר את עמודי הקורסים. מתקינים, מדביקים קוד שותף, וזהו.
- * Version:           1.5.5
+ * Description:       מציג באתר שלכם פרסומות לקורסי הווידאו של יעקב צדק עם קוד השותף האישי שלכם, ויוצר את עמודי הקורסים ועמוד לכל שיעור ב-AI TV. מתקינים, מדביקים קוד שותף, וזהו.
+ * Version:           1.6.0
  * Requires at least: 5.0
  * Requires PHP:      7.4
  * Author:            Yaakov Tzedek
@@ -18,13 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YAA_VERSION', '1.5.5' );
+define( 'YAA_VERSION', '1.6.0' );
 define( 'YAA_FILE', __FILE__ );
 define( 'YAA_DIR', plugin_dir_path( __FILE__ ) );
 require_once YAA_DIR . 'includes/sync.php';
 require_once YAA_DIR . 'includes/updater.php';
 require_once YAA_DIR . 'includes/sample-lesson.php';
 require_once YAA_DIR . 'includes/migrate.php';
+require_once YAA_DIR . 'includes/lessons.php';
 
 /* ---------------------------------------------------------------------------
  * Settings helpers
@@ -91,7 +92,7 @@ function yaa_sanitize_settings( $in ) {
 	$out['auto_sync']    = ! empty( $in['auto_sync'] ) ? 1 : 0;
 	$out['menu_link']    = ! empty( $in['menu_link'] ) ? 1 : 0;
 	$out['auto_update']  = ! empty( $in['auto_update'] ) ? 1 : 0;
-	return array_merge( $out, yaa_sl_sanitize( $in, $d ) ); // sample lesson card (1.5.0)
+	return array_merge( $out, yaa_sl_sanitize( $in, $d ), yaa_ls_sanitize( $in, $d ) ); // sample lesson card (1.5.0), lesson pages (1.6.0)
 }
 
 /** Saved settings merged with defaults. */
@@ -498,6 +499,7 @@ function yaa_render_settings_page() {
 			</div>
 
 			<?php yaa_sl_settings_card( $s, $name ); ?>
+			<?php yaa_ls_settings_card( $s, $name ); ?>
 
 			<?php submit_button( 'שמירה', 'primary button-hero' ); ?>
 		</form>
@@ -539,6 +541,7 @@ function yaa_render_settings_page() {
 				<?php wp_nonce_field( 'yaa_sync_now' ); ?>
 				<?php submit_button( 'סנכרן עכשיו', 'secondary', 'submit', false ); ?>
 			</form>
+			<?php yaa_ls_refresh_form(); ?>
 		</div>
 
 		<?php if ( '' !== $s['code'] && ! empty( $s['enabled'] ) ) : ?>

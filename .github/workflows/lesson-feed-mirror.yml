@@ -1,0 +1,32 @@
+# Daily fallback copy of the lesson catalog (GET https://tzedek.me/api/affiliate/lessons) on the "feed" branch.
+# WordPress sites whose server cannot reach tzedek.me read it from raw.githubusercontent.com or jsDelivr instead.
+name: lesson feed mirror
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: lesson-feed-mirror
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and check the feed
+        run: |
+          curl -fsSL --retry 4 --retry-delay 10 --max-time 120 -A "yaakov-ai-affiliate-mirror" https://tzedek.me/api/affiliate/lessons -o lessons.json
+          jq -e '.ok == true and .version == 1 and (.counts.lessons // 0) >= 100 and (.courses | length) >= 3' lessons.json > /dev/null
+          jq -c . lessons.json > lessons.min.json && mv lessons.min.json lessons.json
+          ls -la lessons.json
+      - name: Commit to the feed branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && mv lessons.json out/ && cd out
+          git init -q -b feed
+          git config user.name "lesson-feed-mirror"
+          git config user.email "actions@users.noreply.github.com"
+          printf '# Lesson catalog mirror\n\nDaily copy of https://tzedek.me/api/affiliate/lessons for the Yaakov AI Affiliate plugin. Written by .github/workflows/lesson-feed-mirror.yml on main.\n' > README.md
+          git add lessons.json README.md
+          git commit -qm "lesson feed $(date -u +%F)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" feed
