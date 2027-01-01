@@ -1,0 +1,37 @@
+הוסף לאתר הזה עמודי AI TV: עמוד לכל קורס ועמוד לכל שיעור של AI TV (היום 158 קורסים ו-3,353 שיעורים), בדיוק כמו שהתוסף של יעקב צדק עושה באתרי וורדפרס.
+
+פרטים של האתר הזה (למלא לפני השליחה):
+- כתובת האתר: https://YOUR-DOMAIN
+- קוד השותף שלי ב-AI TV: YOUR_CODE
+
+אם הדומיין של האתר הוא aibox.co.il, אל תוסיף את העמודים האלה בכלל.
+
+קבצים מוכנים (אל תכתוב את הלוגיקה מחדש, תוריד ותשתמש בהם כמו שהם):
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-core.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/generate-ai-tv-pages.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-server.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-browser.js
+
+מה צריך להיות באתר:
+1. כתובות: /ai-tv/ (כל הקורסים), /ai-tv/<course>/ (עמוד קורס), /ai-tv/<course>/<lesson>/ (עמוד שיעור). כתובות נקיות עם לוכסן בסוף, בלי # ובלי פרמטרים.
+2. הנתונים מגיעים מפיד ציבורי: https://tzedek.me/api/affiliate/lessons (ואם הוא לא זמין, מעותק יומי ב-GitHub או ב-jsDelivr, הכתובות כבר נמצאות בקובץ הליבה). אל תמציא תוכן ואל תשנה את הטקסטים של השיעורים.
+3. כל עמוד שיעור מקבל טקסט משלו מתוך הנתונים של אותו שיעור (תקציר, מה לומדים, תרגול, רשימת בדיקה), והניסוח של הכותרות והמשפטים הקבועים משתנה מאתר לאתר לפי הדומיין. זה כבר בנוי בקובץ הליבה.
+4. בכל עמוד: כותרת title ותיאור משלו, canonical לעצמו, robots index,follow, ו-JSON-LD עם BreadcrumbList, ובנוסף VideoObject לשיעור וידאו, LearningResource לשיעור אינטראקטיבי ו-Course לעמוד קורס.
+5. קישורים לשיעור המקורי: קישור רגיל (follow, בלי nofollow, sponsored או ugc) אל https://tzedek.me/course/<course>/<lesson>?aff=YOUR_CODE. בעמוד קורס הקישור הוא לעמוד הראשי של הקורס https://tzedek.me/course/<course>?aff=YOUR_CODE.
+6. קישורים פנימיים: מדף הבית או מהפוטר קישור אל /ai-tv/, ומכל עמוד שיעור קישורים לעמוד הקורס, לשיעור הקודם ולשיעור הבא.
+7. מפת אתר: /ai-tv-sitemap.xml עם כל העמודים, ושורה ב-robots.txt: Sitemap: https://YOUR-DOMAIN/ai-tv-sitemap.xml
+8. עמוד שלא קיים תחת /ai-tv/ מחזיר 404 אמיתי, לא את דף הבית.
+
+איך לבנות, לפי מה שהאתר מאפשר (בחר את הראשון שאפשרי):
+א. קבצים סטטיים: אם האתר מגיש קבצים מתיקייה ציבורית (public ב-Vite, Lovable, Bolt, או אתר HTML רגיל), שים את קובץ הליבה ואת המחולל בתיקיית scripts והרץ בזמן הבנייה:
+   node scripts/generate-ai-tv-pages.mjs --site https://YOUR-DOMAIN --aff YOUR_CODE --out public
+   אם אין הרצת בנייה, הרץ את המחולל והעלה את התיקייה ai-tv ואת ai-tv-sitemap.xml לאתר. ודא שקובץ אמיתי בתיקייה מוגש לפני ה-fallback של האפליקציה (SPA fallback).
+ב. קוד בצד השרת: אם יש נתיבי שרת (Next.js, TanStack Start, פונקציות backend ב-Base44, Cloudflare או Netlify functions), חבר את aitv-pages-server.mjs כך שכל בקשה ל-/ai-tv/... ול-/ai-tv-sitemap.xml תקבל ממנו HTML מלא. ב-Base44 אפשר לחבר פונקציית backend לכתובת באתר דרך הגדרות הדומיין, אם זה זמין בחשבון.
+ג. רק אם אי אפשר א ואפשרות ב: צור נתיבים באפליקציה ל-/ai-tv, /ai-tv/:course ו-/ai-tv/:course/:lesson, שים בהם <div id="aitv-pages"></div> וטען את aitv-pages-browser.js עם data-aff="YOUR_CODE". דע שזה פתרון חלש לגוגל, כי התוכן נבנה רק בדפדפן.
+אל תשמור את 3,353 השיעורים כרשומות במסד הנתונים של האתר, ואל תיצור אותם כעמודים ידניים.
+
+בדיקה בסוף, ותדווח לי על התוצאות:
+- curl -s https://YOUR-DOMAIN/ai-tv/claude-code-video-course/what-is-claude-code/ מחזיר HTML עם הכותרת של השיעור, עם application/ld+json ועם קישור שמכיל ?aff=YOUR_CODE
+- curl -s https://YOUR-DOMAIN/ai-tv-sitemap.xml מחזיר XML עם יותר מ-3,000 כתובות
+- curl -s -o /dev/null -w "%{http_code}" https://YOUR-DOMAIN/ai-tv/no-such-course/ מחזיר 404
+- פרסם את האתר, ואם יש חיבור ל-Google Search Console, שלח לשם את ai-tv-sitemap.xml

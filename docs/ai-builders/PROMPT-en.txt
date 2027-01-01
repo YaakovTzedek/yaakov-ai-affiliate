@@ -1,0 +1,37 @@
+Add AI TV pages to this site: one page for every AI TV course and one page for every AI TV lesson (today 158 courses and 3,353 lessons), exactly like Yaakov Tzedek's WordPress plugin does on WordPress sites.
+
+Details for this site (fill in before sending):
+- Site address: https://YOUR-DOMAIN
+- My AI TV affiliate code: YOUR_CODE
+
+If the site's domain is aibox.co.il, do not add these pages at all.
+
+Ready-made files (do not rewrite the logic, download and use them as they are):
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-core.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/generate-ai-tv-pages.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-server.mjs
+- https://raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/main/docs/ai-builders/aitv-pages-browser.js
+
+What the site must have:
+1. URLs: /ai-tv/ (all courses), /ai-tv/<course>/ (course page), /ai-tv/<course>/<lesson>/ (lesson page). Clean URLs with a trailing slash, no # and no parameters.
+2. Data comes from a public feed: https://tzedek.me/api/affiliate/lessons (if unavailable, a daily copy on GitHub or jsDelivr; the URLs are already in the core file). Do not invent content and do not change the lesson texts.
+3. Every lesson page gets its own text from that lesson's data (summary, what you learn, practice, checklist), and the fixed headings and sentences are worded differently per site, based on the domain. This is already built into the core file.
+4. Every page: its own title and description, a self canonical, robots index,follow, and JSON-LD with BreadcrumbList, plus VideoObject for a video lesson, LearningResource for an interactive lesson, and Course for a course page.
+5. Links to the original lesson: a normal follow link (no nofollow, sponsored or ugc) to https://tzedek.me/course/<course>/<lesson>?aff=YOUR_CODE. On a course page the link goes to the course's main page https://tzedek.me/course/<course>?aff=YOUR_CODE.
+6. Internal links: a link to /ai-tv/ from the home page or footer, and from every lesson page links to the course page, the previous lesson and the next lesson.
+7. Sitemap: /ai-tv-sitemap.xml listing all the pages, and a line in robots.txt: Sitemap: https://YOUR-DOMAIN/ai-tv-sitemap.xml
+8. A missing page under /ai-tv/ returns a real 404, not the home page.
+
+How to build it, depending on what the site supports (pick the first one that works):
+A. Static files: if the site serves files from a public folder (public in Vite, Lovable, Bolt, or a plain HTML site), put the core file and the generator in a scripts folder and run at build time:
+   node scripts/generate-ai-tv-pages.mjs --site https://YOUR-DOMAIN --aff YOUR_CODE --out public
+   If there is no build step, run the generator and upload the ai-tv folder and ai-tv-sitemap.xml to the site. Make sure a real file is served before the app's SPA fallback.
+B. Server code: if there are server routes (Next.js, TanStack Start, Base44 backend functions, Cloudflare or Netlify functions), wire aitv-pages-server.mjs so every request to /ai-tv/... and /ai-tv-sitemap.xml gets full HTML from it. In Base44 a backend function can be mapped to a path on the site through the domain settings, if that is available on the account.
+C. Only if A and B are impossible: create app routes for /ai-tv, /ai-tv/:course and /ai-tv/:course/:lesson, put <div id="aitv-pages"></div> in them and load aitv-pages-browser.js with data-aff="YOUR_CODE". This is weak for Google, because the content is built only in the browser.
+Do not store the 3,353 lessons as records in the site's database, and do not create them as manual pages.
+
+Check at the end and report the results:
+- curl -s https://YOUR-DOMAIN/ai-tv/claude-code-video-course/what-is-claude-code/ returns HTML with the lesson title, application/ld+json and a link containing ?aff=YOUR_CODE
+- curl -s https://YOUR-DOMAIN/ai-tv-sitemap.xml returns XML with more than 3,000 URLs
+- curl -s -o /dev/null -w "%{http_code}" https://YOUR-DOMAIN/ai-tv/no-such-course/ returns 404
+- Publish the site and, if Google Search Console is connected, submit ai-tv-sitemap.xml there
