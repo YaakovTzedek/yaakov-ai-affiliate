@@ -434,7 +434,7 @@ function yaa_ls_words() {
 		'source'   => array( 'השיעור המקורי: {link}, בקורס של יעקב צדק ב-AI TV.', 'מקור השיעור: {link} ב-AI TV של יעקב צדק.', 'הדף הזה מסכם את השיעור {link}. השיעור עצמו נמצא ב-AI TV.', 'את השיעור {link} מלמד יעקב צדק ב-AI TV.' ),
 		'course'   => array( 'על הקורס', 'הקורס שהשיעור שייך אליו', 'עוד על הקורס {tool}', 'הקורס המלא' ),
 		'lessons'  => array( 'כל השיעורים בקורס', 'רשימת השיעורים', 'השיעורים בקורס, לפי הסדר', 'מה יש בקורס' ),
-		'cta_c'    => array( 'לקורס ב-AI TV', 'לעמוד הקורס ב-AI TV', 'צפו בקורס ב-AI TV', 'לקורס המלא ב-AI TV' ),
+		'cta_c'    => array( 'לעמוד הקורס המלא', 'לכל פרטי הקורס', 'לקורס המלא באתר של יעקב צדק', 'לעמוד הקורס והרשמה' ),
 		'buy'      => array( 'לעמוד הקורס והרכישה', 'לרכישת הקורס', 'פרטים ומחיר של הקורס', 'לקורס באתר של יעקב צדק' ),
 		'author'   => array(
 			'את הקורס בנה ומלמד {yaakov}, מומחה AI שמלמד בעברית על מסכים אמיתיים, צעד אחרי צעד, ועבד עם מעל 200 ארגונים בהטמעת AI.',
@@ -653,17 +653,16 @@ function yaa_ls_course_html( $p ) {
 	$hours = $c['minutes'] >= 60 ? sprintf( 'video' === $c['kind'] ? ', כ-%s שעות צפייה' : ', כ-%s שעות למידה', number_format_i18n( round( $c['minutes'] / 60, 1 ), ( $c['minutes'] % 60 ) ? 1 : 0 ) ) : ( $c['minutes'] > 0 ? ', ' . $c['minutes'] . ' דקות' : '' );
 	$h   .= '<p class="yaa-ls-sub" style="color:#475569">' . esc_html( ( 'video' === $c['kind'] ? 'קורס וידאו' : 'קורס אינטראקטיבי' ) . ' ב-AI TV: ' . count( $c['lessons'] ) . ' שיעורים' . $hours ) . '</p>';
 	if ( '' !== $c['cover'] ) {
-		$h .= '<p><a href="' . esc_url( yaa_ls_aff( '' !== $c['tv'] ? $c['tv'] : $c['site'] ) ) . '"><img src="' . esc_url( $c['cover'] ) . '" alt="' . esc_attr( $c['title'] ) . '" width="1280" height="720" loading="lazy" style="width:100%;height:auto;border-radius:12px"></a></p>';
+		$h .= '<p><a href="' . esc_url( yaa_ls_aff( '' !== $c['site'] ? $c['site'] : $c['tv'] ) ) . '"><img src="' . esc_url( $c['cover'] ) . '" alt="' . esc_attr( $c['title'] ) . '" width="1280" height="720" loading="lazy" style="width:100%;height:auto;border-radius:12px"></a></p>';
 	}
 	if ( '' !== $c['description'] ) {
 		$h .= '<p>' . esc_html( $c['description'] ) . '</p>';
 	}
 	$h .= '<p>' . esc_html( yaa_ls_w( 'who_c', $key, array( 'tool' => $tool ) ) ) . '</p><p>';
-	if ( '' !== $c['tv'] ) {
-		$h .= yaa_ls_button( yaa_ls_aff( $c['tv'] ), yaa_ls_w( 'cta_c', $key ) );
-	}
-	if ( '' !== $c['site'] ) {
-		$h .= yaa_ls_button( yaa_ls_aff( $c['site'] ), yaa_ls_w( 'buy', $key ), '' === $c['tv'] );
+	// The course's main page is tzedek.me/course/<slug> (decided 1.1.2027); lessons still link to their own lesson page.
+	$main = '' !== $c['site'] ? $c['site'] : $c['tv'];
+	if ( '' !== $main ) {
+		$h .= yaa_ls_button( yaa_ls_aff( $main ), yaa_ls_w( 'cta_c', $key ) );
 	}
 	$h .= '</p><h2>' . esc_html( yaa_ls_w( 'lessons', $key ) ) . '</h2><ol>';
 	foreach ( $c['lessons'] as $l ) {
@@ -741,7 +740,7 @@ function yaa_ls_schema( $p ) {
 			'@id'         => yaa_ls_url( $c['slug'] ) . '#course',
 			'name'        => 'קורס ' . yaa_ls_course_name( $c ),
 			'description' => yaa_ls_clip( '' !== $c['description'] ? $c['description'] : $c['title'], 480 ),
-			'url'         => '' !== $c['tv'] ? $c['tv'] : $c['site'],
+			'url'         => '' !== $c['site'] ? $c['site'] : $c['tv'],
 			'inLanguage'  => 'he',
 			'provider'    => $org,
 			'author'      => $person,
