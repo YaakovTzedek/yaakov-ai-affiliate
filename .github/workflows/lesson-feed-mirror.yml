@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Fetch and check the feed
         run: |
-          curl -fsSL --retry 4 --retry-delay 10 --max-time 120 -A "yaakov-ai-affiliate-mirror" https://tzedek.me/api/affiliate/lessons -o lessons.json
+          curl -fsSL --retry 4 --retry-delay 10 --max-time 300 -A "yaakov-ai-affiliate-mirror" https://tzedek.me/api/affiliate/lessons -o lessons.json
           jq -e '.ok == true and .version == 1 and (.counts.lessons // 0) >= 100 and (.courses | length) >= 3' lessons.json > /dev/null
           jq -c . lessons.json > lessons.min.json && mv lessons.min.json lessons.json
           ls -la lessons.json
