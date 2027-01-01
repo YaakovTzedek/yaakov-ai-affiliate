@@ -18,4 +18,6 @@ return array(
 	'sl_mode'      => 'auto',    // sample lesson card: auto (follows tzedek.me's rollout switch) | on | off.
 	'sl_position'  => 3,         // after paragraph N.
 	'sl_course'    => '',        // '' = closest course to the post, else a fixed course slug.
+	'lessons_enabled' => 1,      // 1.6.0: a page for every AI TV course and lesson (off for hosts in the feed's excludeHosts).
+	'lessons_base' => 'ai-tv',   // URL base of those pages: /ai-tv/<course>/<lesson>/.
 );

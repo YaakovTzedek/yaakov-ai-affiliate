@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.5
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,7 @@ Shows promotions for Yaakov Tzedek's Hebrew AI video courses (tzedek.me) on your
 * סוגים: חלון קופץ, סרגל תחתון, באנר בתוך המאמר, באנר צף בצד, קוביות קורסים (או אוטומטי לפי הכמות).
 * מתג הפעלה וכיבוי כללי.
 * שיעור לדוגמה באמצע הכתבות (1.5.0): שיעור חינמי מהקורס הכי קרוב לנושא הפוסט, וכפתור "המשך ללמוד" לדף הקורס עם קוד השותף. מצבים: אוטומטי (ברירת מחדל), תמיד, כבוי. מיקום: אחרי פסקה 2-6. קורס קבוע או אוטומטי.
+* עמוד לכל קורס ולכל שיעור ב-AI TV (1.6.0): בכתובת /ai-tv/ נוצרים עמודים לכל הקורסים והשיעורים של AI TV, לכל שיעור תקציר משלו, מה לומדים בו, תרגול, סכמת VideoObject ומפת אתר משלו (/ai-tv-sitemap.xml). כל עמוד מקשר בקישור follow רגיל עם קוד השותף לשיעור המקורי. לא נוצרים פוסטים במסד הנתונים, והרשימה מתעדכנת פעם ביום.
 * כפתור "צור עמודי קורסים": יוצר עמוד אינדקס בכתובת /video-courses/ ועמוד לכל קורס. הרשימה מתעדכנת מ-tzedek.me כל יום, כולל קורסים חדשים וקורסים בהרשמה מוקדמת. יוצר רק עמודים חסרים, לא מוחק ולא משנה שום דבר קיים.
 
 Technical notes:
@@ -26,6 +27,7 @@ Technical notes:
 * The script is bundled. External requests: the public course list https://tzedek.me/api/affiliate/courses (from the visitor's browser, no cookies, cached 30 minutes; the daily page sync reads it server side) and the optional lecturer photo from tzedek.me. It uses Shadow DOM with the `tzp-` prefix, and never runs twice on a page (guard: `data-tzp-loaded` on the html element).
 * Affiliate links are normal follow links (rel="noopener") that carry your affiliate code, and each link is labelled "affiliate link" next to it. The plugin never adds noindex or nofollow anywhere.
 * Kill switch for one browser: add `?tzp=off` to any URL (`?tzp=on` to undo).
+* Lesson pages (1.6.0): once a day (WP-Cron) the plugin reads the public lesson catalog https://tzedek.me/api/affiliate/lessons (fallback copies of the same file: raw.githubusercontent.com/YaakovTzedek/yaakov-ai-affiliate/feed/lessons.json and cdn.jsdelivr.net). It sends nothing but a normal request with the plugin version and site address in the user agent. Pages are virtual (rewrite rules), nothing is written to the posts table. Turn off in the settings, or with define( 'YAA_LESSONS_OFF', true ) in wp-config.php.
 * Uninstalling removes the plugin settings only. Created pages are kept.
 
 == Installation ==
@@ -39,6 +41,11 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.6.0 =
+* A page for every AI TV course and lesson (about 158 courses and 3,300 lessons) under /ai-tv/, each with its own text, VideoObject or LearningResource schema, breadcrumbs, and a follow link with your affiliate code to the original lesson. Own sitemap /ai-tv-sitemap.xml, added to robots.txt and to the Yoast / Rank Math sitemap index.
+* The catalog is read once a day with a longer timeout and a browser user agent, with two fallback copies (GitHub, jsDelivr) for hosts that cannot reach tzedek.me.
+* Wording differs per site, so the same lesson is not described with the same sentences on every site.
 
 = 1.5.5 =
 * Pre-sale courses (Meta Muse) in the course grid link straight to the course page on tzedek.me with your affiliate code, so the visitor never lands on a page your site has not created yet.
