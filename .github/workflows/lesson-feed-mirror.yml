@@ -18,6 +18,23 @@ jobs:
           jq -e '.ok == true and .version == 1 and (.counts.lessons // 0) >= 100 and (.courses | length) >= 3' lessons.json > /dev/null
           jq -c . lessons.json > lessons.min.json && mv lessons.min.json lessons.json
           ls -la lessons.json
+      - name: Refuse a feed much smaller than the current mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A partial catalog must never overwrite the full backup (2027-01-02: the live feed briefly served 40 of 158 courses).
+          if curl -fsSL --retry 3 --retry-delay 5 --max-time 120 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/lessons.json?ref=feed" -o current.json && jq -e '.courses' current.json > /dev/null 2>&1; then
+            old_c=$(jq '.courses | length' current.json); old_l=$(jq '[.courses[].lessons | length] | add // 0' current.json)
+            new_c=$(jq '.courses | length' lessons.json); new_l=$(jq '[.courses[].lessons | length] | add // 0' lessons.json)
+            echo "current mirror: $old_c courses, $old_l lessons; new feed: $new_c courses, $new_l lessons"
+            if [ $((new_c * 10)) -lt $((old_c * 9)) ] || [ $((new_l * 10)) -lt $((old_l * 9)) ]; then
+              echo "::error::New feed has under 90% of the current mirror's courses or lessons. Keeping the current mirror."
+              exit 1
+            fi
+          else
+            echo "No readable current mirror; skipping the size comparison."
+          fi
+          rm -f current.json
       - name: Commit to the feed branch
         env:
           GH_TOKEN: ${{ github.token }}
