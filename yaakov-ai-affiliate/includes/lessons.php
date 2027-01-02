@@ -275,6 +275,12 @@ function yaa_ls_refresh() {
 		update_option( 'yaa_ls_state', $state, false );
 		return $state;
 	}
+	return yaa_ls_store( $parsed, $source, $errors );
+}
+
+/** Save a validated catalog (from the feed or from the bundled copy). */
+function yaa_ls_store( $parsed, $source, $errors = array() ) {
+	$old = yaa_ls_index();
 	$seen  = ( isset( $old['seen'] ) && is_array( $old['seen'] ) ) ? $old['seen'] : array();
 	$today = gmdate( 'Y-m-d' );
 	$meta  = array();
@@ -336,6 +342,204 @@ function yaa_ls_maybe_schedule_first() {
 }
 add_action( 'init', 'yaa_ls_maybe_schedule_first', 21 );
 
+/**
+ * 1.6.1: sites that updated to 1.6.0 still answered 404 on /ai-tv/: the catalog was never stored
+ * (the first fetch waited for WP-Cron, which some hosts never run) and the rewrite rules were not
+ * in the saved rules. Now:
+ * - the plugin zip carries a copy of the catalog (includes/lessons-bundled.json.gz), so the pages work
+ *   right after the update, with no outbound request;
+ * - a missing catalog or a catalog older than a day is fetched in the background after the response
+ *   (shutdown), never while a visitor waits, and at most once an hour;
+ * - the /ai-tv/ URLs are recognised from the request path too, so they work even when the saved
+ *   rewrite rules do not have them yet.
+ */
+function yaa_ls_bundled_file() {
+	return YAA_DIR . 'includes/lessons-bundled.json.gz';
+}
+
+/** Store the bundled catalog when nothing is stored yet. Returns true when it stored it. */
+function yaa_ls_seed_bundled() {
+	$idx = yaa_ls_index();
+	if ( ! empty( $idx['courses'] ) ) {
+		return false;
+	}
+	$f = yaa_ls_bundled_file();
+	if ( ! is_readable( $f ) || ! function_exists( 'gzdecode' ) ) {
+		return false;
+	}
+	if ( function_exists( 'wp_raise_memory_limit' ) ) {
+		wp_raise_memory_limit( 'admin' );
+	}
+	$raw  = file_get_contents( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+	$body = ( false !== $raw ) ? @gzdecode( $raw ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	unset( $raw );
+	$parsed = is_string( $body ) ? yaa_ls_parse( $body ) : null;
+	unset( $body );
+	if ( ! $parsed ) {
+		return false;
+	}
+	yaa_ls_store( $parsed, 'bundled' );
+	return true;
+}
+
+/** Catalog missing, or older than a day. */
+function yaa_ls_needs_fetch() {
+	$idx = yaa_ls_index();
+	return empty( $idx['courses'] ) || empty( $idx['fetched'] ) || ( time() - (int) $idx['fetched'] ) > DAY_IN_SECONDS;
+}
+
+function yaa_ls_bg_refresh() {
+	if ( defined( 'YAA_LESSONS_OFF' ) && YAA_LESSONS_OFF ) {
+		return;
+	}
+	if ( get_transient( 'yaa_ls_bg_lock' ) ) {
+		return;
+	}
+	set_transient( 'yaa_ls_bg_lock', 1, HOUR_IN_SECONDS );
+	yaa_ls_seed_bundled();
+	if ( yaa_ls_needs_fetch() ) {
+		yaa_ls_refresh();
+	}
+	yaa_ls_maybe_flush();
+}
+
+/** After the response is sent: seed from the bundled copy, then refresh from the feed if stale. */
+function yaa_ls_after_response() {
+	if ( function_exists( 'fastcgi_finish_request' ) ) {
+		fastcgi_finish_request();
+	} elseif ( function_exists( 'litespeed_finish_request' ) ) {
+		litespeed_finish_request();
+	}
+	if ( function_exists( 'ignore_user_abort' ) ) {
+		ignore_user_abort( true );
+	}
+	if ( function_exists( 'set_time_limit' ) ) {
+		@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+	yaa_ls_bg_refresh();
+}
+
+add_action( 'wp_loaded', function () {
+	if ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		return;
+	}
+	$idx  = yaa_ls_index();
+	$none = empty( $idx['courses'] );
+	if ( $none && ! ( defined( 'YAA_LESSONS_OFF' ) && YAA_LESSONS_OFF ) ) {
+		yaa_ls_seed_bundled(); // local file only, once.
+		$idx  = yaa_ls_index();
+		$none = empty( $idx['courses'] );
+	}
+	if ( ( $none || yaa_ls_needs_fetch() ) && ! get_transient( 'yaa_ls_bg_lock' ) ) {
+		add_action( 'shutdown', 'yaa_ls_after_response', 99 );
+	}
+}, 5 );
+
+/** Path of the current request relative to the site home, no leading/trailing slash. */
+function yaa_ls_request_path() {
+	if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+		return null;
+	}
+	$path = (string) wp_parse_url( (string) wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+	$path = '/' . ltrim( rawurldecode( $path ), '/' );
+	if ( '' !== trim( $home, '/' ) && 0 === strpos( $path, '/' . trim( $home, '/' ) . '/' ) ) {
+		$path = substr( $path, strlen( '/' . trim( $home, '/' ) ) );
+	} elseif ( '' !== trim( $home, '/' ) && $path === '/' . trim( $home, '/' ) ) {
+		$path = '/';
+	}
+	return trim( $path, '/' );
+}
+
+/** Match a path against the lesson URLs. Returns query vars or null. */
+function yaa_ls_match_path( $path ) {
+	if ( null === $path ) {
+		return null;
+	}
+	$b = preg_quote( yaa_ls_base(), '#' );
+	if ( preg_match( '#^' . $b . '-sitemap\.xml$#', $path ) ) {
+		return array( 'yaa_ls' => 'sitemap' );
+	}
+	if ( preg_match( '#^' . $b . '$#', $path ) ) {
+		return array( 'yaa_ls' => 'index' );
+	}
+	if ( preg_match( '#^' . $b . '/([a-z0-9][a-z0-9-]*)/?$#', $path, $m ) ) {
+		return array( 'yaa_ls' => 'course', 'yaa_ls_c' => $m[1] );
+	}
+	if ( preg_match( '#^' . $b . '/([a-z0-9][a-z0-9-]*)/([^/]+)/?$#', $path, $m ) ) {
+		return array( 'yaa_ls' => 'lesson', 'yaa_ls_c' => $m[1], 'yaa_ls_l' => $m[2] );
+	}
+	return null;
+}
+
+/** Is there a published page, post or attachment whose path is exactly $path? */
+function yaa_ls_real_content_at( $path ) {
+	if ( null === $path || '' === $path ) {
+		return false;
+	}
+	foreach ( array( 'page', 'post', 'attachment' ) as $type ) {
+		$found = get_page_by_path( $path, OBJECT, $type );
+		if ( $found && 'attachment' !== $type && 'publish' === $found->post_status ) {
+			return true;
+		}
+		if ( $found && 'attachment' === $type && 'inherit' === $found->post_status ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Saved rewrite rules contain our rules. */
+function yaa_ls_rules_saved() {
+	$rules = get_option( 'rewrite_rules' );
+	if ( ! is_array( $rules ) ) {
+		return false;
+	}
+	foreach ( $rules as $q ) {
+		if ( is_string( $q ) && false !== strpos( $q, 'yaa_ls=' ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+add_filter( 'request', function ( $qv ) {
+	if ( ! is_array( $qv ) || ! empty( $qv['yaa_ls'] ) || ! yaa_ls_active() ) {
+		return $qv;
+	}
+	$m = yaa_ls_match_path( yaa_ls_request_path() );
+	if ( ! $m ) {
+		return $qv;
+	}
+	// Without our rules WordPress reads /ai-tv/ as a post name and /ai-tv/<x>/ as an attachment.
+	// Only a published page or post that really lives at this address wins.
+	if ( yaa_ls_real_content_at( yaa_ls_request_path() ) ) {
+		return $qv;
+	}
+	return $m;
+}, 20 );
+
+
+/** 1.6.1: one HTML comment with the lesson-pages state, so a 404 can be diagnosed from outside. */
+add_action( 'wp_footer', function () {
+	if ( is_admin() ) {
+		return;
+	}
+	$reason = yaa_ls_off_reason();
+	$idx    = yaa_ls_index();
+	$state  = get_option( 'yaa_ls_state', array() );
+	$bits   = array(
+		'' === $reason ? 'on' : 'off',
+		'courses=' . count( isset( $idx['courses'] ) && is_array( $idx['courses'] ) ? $idx['courses'] : array() ),
+		'src=' . ( isset( $idx['source'] ) ? $idx['source'] : '-' ),
+		'rules=' . ( yaa_ls_rules_saved() ? 'saved' : 'missing' ),
+		'fetch=' . ( is_array( $state ) && isset( $state['ok'] ) ? ( $state['ok'] ? 'ok' : 'failed' ) : 'none' ),
+	);
+	echo "
+<!-- yaa-ls: " . esc_html( implode( ' ', $bits ) ) . " -->
+";
+}, 2 );
+
 /* ---------------------------------------------------------------------------
  * Rewrite rules
  * ------------------------------------------------------------------------- */
@@ -358,8 +562,8 @@ add_action( 'init', 'yaa_ls_add_rules', 9 );
 /** Flush once when the rules change (on/off, base). Soft flush: no .htaccess write. */
 function yaa_ls_maybe_flush() {
 	$sig = yaa_ls_rules_sig();
-	if ( get_option( 'yaa_ls_rules' ) !== $sig ) {
-		if ( did_action( 'init' ) ) {
+	if ( get_option( 'yaa_ls_rules' ) !== $sig || ( yaa_ls_active() && did_action( 'wp_loaded' ) && ! yaa_ls_rules_saved() ) ) {
+		if ( did_action( 'init' ) || doing_action( 'init' ) ) {
 			yaa_ls_add_rules();
 			flush_rewrite_rules( false );
 			update_option( 'yaa_ls_rules', $sig, false );
