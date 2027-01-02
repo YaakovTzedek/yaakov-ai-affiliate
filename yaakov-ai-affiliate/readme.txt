@@ -4,7 +4,7 @@ Tags: affiliate, banners, popup, courses, hebrew
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -41,6 +41,9 @@ If an older WPCode snippet named "Tzedek Affiliate Promo" is still active, the t
 Sample lesson card and tzedek.me (external service): on single blog posts, when the card is not turned off, the plugin calls https://tzedek.me/api/sample-lesson (server side, cached 6 hours per post) with the post's title, categories, tags, the first 400 characters of its text, its address path, the site's host name and your affiliate code, to pick a matching free lesson. The visitor's browser loads the lesson poster and, only after pressing play, the video from media.tzedek.me, and sends anonymous counts (card on screen, play, click: no cookies, no personal data) to https://tzedek.me/api/sample-lesson/event. Terms: https://tzedek.me/affiliate/terms. Privacy: https://tzedek.me/privacy.
 
 == Changelog ==
+
+= 1.6.2 =
+* Lesson pages never disappear because of a partial catalog: a feed with much fewer courses or lessons than the saved list is not stored (the backup copy is tried instead), and after the update a site that saved a partial list gets the full list back. The "refresh now" button still stores any valid feed. Bundled catalog updated (158 courses, 3,353 lessons).
 
 = 1.6.1 =
 * Lesson pages under /ai-tv/ now work right after the update: the catalog copy ships inside the plugin, a stale catalog is refreshed in the background, and the /ai-tv/ addresses are recognised even when the saved rewrite rules do not have them yet. Adds a status comment in the page source.

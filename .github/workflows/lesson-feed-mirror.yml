@@ -4,7 +4,12 @@ name: lesson feed mirror
 on:
   schedule:
     - cron: "17 2 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      allow_shrink:
+        description: "Store the feed even when it is much smaller than the current mirror (a real, large removal of courses)"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: lesson-feed-mirror
@@ -19,6 +24,7 @@ jobs:
           jq -c . lessons.json > lessons.min.json && mv lessons.min.json lessons.json
           ls -la lessons.json
       - name: Refuse a feed much smaller than the current mirror
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.allow_shrink }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -98,6 +98,36 @@ function yaa_ls_index() {
 	return is_array( $i ) ? $i : array();
 }
 
+/** Courses and lessons in a parsed feed. */
+function yaa_ls_parsed_counts( $parsed ) {
+	$l = 0;
+	foreach ( $parsed['courses'] as $c ) {
+		$l += count( $c['lessons'] );
+	}
+	return array( count( $parsed['courses'] ), $l );
+}
+
+/** Courses and lessons in the stored catalog. */
+function yaa_ls_stored_counts( $idx = null ) {
+	$idx = null === $idx ? yaa_ls_index() : $idx;
+	return array( ( ! empty( $idx['courses'] ) && is_array( $idx['courses'] ) ) ? count( $idx['courses'] ) : 0, isset( $idx['lessons'] ) ? (int) $idx['lessons'] : 0 );
+}
+
+/** True when $a (courses, lessons) has under 90% of $b's courses or lessons. */
+function yaa_ls_much_smaller( $a, $b ) {
+	return ( $a[0] * 10 < $b[0] * 9 ) || ( $a[1] * 10 < $b[1] * 9 );
+}
+
+/**
+ * 1.6.2: a feed with under 90% of the stored courses or lessons is not stored (2.1.2027: tzedek.me briefly served
+ * 40 of 158 courses and a site dropped the rest of its pages). The next source (the GitHub mirror) is tried instead.
+ * The admin's "refresh now" button stores it anyway (a real, large removal of courses).
+ */
+function yaa_ls_shrunk( $parsed, $idx = null ) {
+	$old = yaa_ls_stored_counts( $idx );
+	return $old[0] > 0 && yaa_ls_much_smaller( yaa_ls_parsed_counts( $parsed ), $old );
+}
+
 function yaa_ls_course( $slug ) {
 	if ( ! preg_match( '/^[a-z0-9][a-z0-9-]{0,80}$/', (string) $slug ) ) {
 		return null;
@@ -248,13 +278,14 @@ function yaa_ls_get( $url ) {
 }
 
 /** Fetch the catalog (first URL that gives a valid feed) and store it. Returns a status array. */
-function yaa_ls_refresh() {
+function yaa_ls_refresh( $force = false ) {
 	if ( function_exists( 'wp_raise_memory_limit' ) ) {
 		wp_raise_memory_limit( 'admin' );
 	}
 	$errors = array();
 	$parsed = null;
 	$source = '';
+	$old    = yaa_ls_index();
 	foreach ( yaa_ls_feed_urls() as $u ) {
 		$body = yaa_ls_get( $u );
 		if ( is_wp_error( $body ) ) {
@@ -263,13 +294,18 @@ function yaa_ls_refresh() {
 		}
 		$parsed = yaa_ls_parse( $body );
 		unset( $body );
+		if ( $parsed && ! $force && yaa_ls_shrunk( $parsed, $old ) ) {
+			$n        = yaa_ls_parsed_counts( $parsed );
+			$errors[] = wp_parse_url( $u, PHP_URL_HOST ) . ': ' . sprintf( 'feed much smaller than the saved list (%d courses, %d lessons), not stored', $n[0], $n[1] );
+			$parsed   = null;
+			continue;
+		}
 		if ( $parsed ) {
 			$source = (string) wp_parse_url( $u, PHP_URL_HOST );
 			break;
 		}
 		$errors[] = wp_parse_url( $u, PHP_URL_HOST ) . ': invalid feed';
 	}
-	$old = yaa_ls_index();
 	if ( ! $parsed ) {
 		$state = array( 'time' => time(), 'ok' => false, 'message' => 'לא הצלחתי להביא את רשימת השיעורים. נשארה הרשימה הקודמת.', 'errors' => array_slice( $errors, 0, 5 ) );
 		update_option( 'yaa_ls_state', $state, false );
@@ -324,6 +360,7 @@ function yaa_ls_cron() {
 	if ( defined( 'YAA_LESSONS_OFF' ) && YAA_LESSONS_OFF ) {
 		return;
 	}
+	yaa_ls_recheck_bundled();
 	yaa_ls_refresh(); // also on excluded sites: the feed's list is how a site gets switched on later.
 	yaa_ls_maybe_flush();
 }
@@ -336,6 +373,9 @@ function yaa_ls_maybe_schedule_first() {
 		return;
 	}
 	update_option( 'yaa_ls_version', YAA_VERSION, false );
+	// 1.6.2: after an update, compare the stored catalog with the bundled copy and fetch again (in the background).
+	update_option( 'yaa_ls_recheck', 1, false );
+	delete_transient( 'yaa_ls_bg_lock' );
 	if ( ! wp_next_scheduled( 'yaa_ls_first' ) ) {
 		wp_schedule_single_event( time() + 20, 'yaa_ls_first' );
 	}
@@ -357,10 +397,13 @@ function yaa_ls_bundled_file() {
 	return YAA_DIR . 'includes/lessons-bundled.json.gz';
 }
 
-/** Store the bundled catalog when nothing is stored yet. Returns true when it stored it. */
-function yaa_ls_seed_bundled() {
+/**
+ * Store the bundled catalog when nothing is stored yet, or (with $if_bigger) when the stored one is much smaller
+ * than the bundled copy (a site that stored a partial feed before 1.6.2). Returns true when it stored it.
+ */
+function yaa_ls_seed_bundled( $if_bigger = false ) {
 	$idx = yaa_ls_index();
-	if ( ! empty( $idx['courses'] ) ) {
+	if ( ! empty( $idx['courses'] ) && ! $if_bigger ) {
 		return false;
 	}
 	$f = yaa_ls_bundled_file();
@@ -378,8 +421,26 @@ function yaa_ls_seed_bundled() {
 	if ( ! $parsed ) {
 		return false;
 	}
+	if ( ! empty( $idx['courses'] ) && ! yaa_ls_much_smaller( yaa_ls_stored_counts( $idx ), yaa_ls_parsed_counts( $parsed ) ) ) {
+		return false;
+	}
 	yaa_ls_store( $parsed, 'bundled' );
 	return true;
+}
+
+/** Once after an update: restore the bundled copy if the stored catalog is much smaller, and fetch again. */
+function yaa_ls_recheck_bundled() {
+	if ( ! get_option( 'yaa_ls_recheck' ) ) {
+		return false;
+	}
+	delete_option( 'yaa_ls_recheck' );
+	$seeded = yaa_ls_seed_bundled( true );
+	$idx    = yaa_ls_index();
+	if ( ! empty( $idx ) ) {
+		$idx['fetched'] = 0; // fetch again now, not a day later
+		update_option( 'yaa_ls_index', $idx, false );
+	}
+	return $seeded;
 }
 
 /** Catalog missing, or older than a day. */
@@ -397,6 +458,7 @@ function yaa_ls_bg_refresh() {
 	}
 	set_transient( 'yaa_ls_bg_lock', 1, HOUR_IN_SECONDS );
 	yaa_ls_seed_bundled();
+	yaa_ls_recheck_bundled();
 	if ( yaa_ls_needs_fetch() ) {
 		yaa_ls_refresh();
 	}
@@ -430,7 +492,7 @@ add_action( 'wp_loaded', function () {
 		$idx  = yaa_ls_index();
 		$none = empty( $idx['courses'] );
 	}
-	if ( ( $none || yaa_ls_needs_fetch() ) && ! get_transient( 'yaa_ls_bg_lock' ) ) {
+	if ( ( $none || yaa_ls_needs_fetch() || get_option( 'yaa_ls_recheck' ) ) && ! get_transient( 'yaa_ls_bg_lock' ) ) {
 		add_action( 'shutdown', 'yaa_ls_after_response', 99 );
 	}
 }, 5 );
@@ -1331,7 +1393,7 @@ add_action( 'admin_post_yaa_ls_refresh', function () {
 		wp_die( 'אין הרשאה.', '', array( 'response' => 403 ) );
 	}
 	check_admin_referer( 'yaa_ls_refresh' );
-	yaa_ls_refresh();
+	yaa_ls_refresh( true ); // the admin's own refresh stores the feed even when it is much smaller (a real removal)
 	update_option( 'yaa_ls_rules', '', false ); // re-flush on the next request
 	wp_safe_redirect( admin_url( 'admin.php?page=yaakov-ai-affiliate&yaa_ls=1' ) );
 	exit;
@@ -1348,7 +1410,7 @@ function yaa_ls_delete_all() {
 	foreach ( array_keys( isset( $idx['courses'] ) ? $idx['courses'] : array() ) as $slug ) {
 		delete_option( 'yaa_ls_c_' . $slug );
 	}
-	foreach ( array( 'yaa_ls_index', 'yaa_ls_state', 'yaa_ls_rules', 'yaa_ls_version' ) as $o ) {
+	foreach ( array( 'yaa_ls_index', 'yaa_ls_state', 'yaa_ls_rules', 'yaa_ls_version', 'yaa_ls_recheck' ) as $o ) {
 		delete_option( $o );
 	}
 	wp_clear_scheduled_hook( 'yaa_ls_first' );
